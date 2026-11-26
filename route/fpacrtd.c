@@ -455,6 +455,39 @@ static int kernel_next_hop(const char *addr, int mask, char *call, size_t len)
 }
 
 /*
+ * Is call one of the (up to three) neighbours of the kernel route to
+ * addr/mask? kernel_next_hop() gives only the first one: a route this
+ * daemon installed behind another neighbour (a direct route of the same
+ * address, written by the sysop or set for a neighbour) is still there.
+ */
+static int kernel_has_hop(const char *addr, int mask, const char *call)
+{
+	struct proc_rs_nodes *nodes, *pn;
+	struct proc_rs_neigh *list, *pv;
+	int found = 0;
+
+	nodes = read_proc_rs_nodes();
+	list = read_proc_rs_neigh();
+	for (pn = nodes; pn != NULL && !found; pn = pn->next)
+	{
+		if (pn->mask != mask || strncmp(pn->address, addr, mask) != 0)
+			continue;
+		for (pv = list; pv != NULL && !found; pv = pv->next)
+		{
+			unsigned int a = (unsigned int)pv->addr;
+
+			if (((pn->n >= 1 && a == pn->neigh1) || (pn->n >= 2 && a == pn->neigh2)
+			     || (pn->n >= 3 && a == pn->neigh3))
+			    && strcasecmp(pv->call, call) == 0)
+				found = 1;
+		}
+	}
+	free_proc_rs_nodes(nodes);
+	free_proc_rs_neigh(list);
+	return found;
+}
+
+/*
  * Does the kernel route to addr/mask have a restarted ("open") neighbour
  * other than this one? The kernel lets a call in transit leave only through
  * an open neighbour (a closed one is tried for a call of this node only), so
@@ -740,7 +773,11 @@ static void dest_update(struct rt_dest *d)
 	if (d->installed >= 0)
 		kernel_route(0, d->addr, d->mask, d->inst_call, d->inst_dev);
 	d->installed = -1;
-	if (want >= 0 && kernel_route(1, d->addr, d->mask, neigh[want].call, dev) == 0)
+	/* The kernel takes the same neighbour twice for one address (it
+	 * does not look for it among those already there): never add it
+	 * again behind another neighbour. */
+	if (want >= 0 && (kernel_has_hop(d->addr, d->mask, neigh[want].call)
+			  || kernel_route(1, d->addr, d->mask, neigh[want].call, dev) == 0))
 	{
 		d->installed = want;
 		snprintf(d->inst_call, sizeof(d->inst_call), "%s", neigh[want].call);
@@ -1834,12 +1871,11 @@ static void timers(void)
 		 * table_update() puts it back. */
 		for (i = 0; i < nb_dest; i++)
 		{
-			char hop[10];
-
 			if (dest[i].installed < 0 || dry_run)
 				continue;
-			if (!kernel_next_hop(dest[i].addr, dest[i].mask, hop, sizeof(hop))
-			    || strcasecmp(hop, dest[i].inst_call) != 0)
+			/* Any of the three neighbours of the kernel route: ours
+			 * may stand behind a direct route of the same address */
+			if (!kernel_has_hop(dest[i].addr, dest[i].mask, dest[i].inst_call))
 			{
 				rt_log(LOG_WARNING, "route %.*s/%d via %s is no longer in the kernel",
 				       dest[i].mask, dest[i].addr, dest[i].mask, dest[i].inst_call);
