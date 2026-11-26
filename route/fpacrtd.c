@@ -759,8 +759,12 @@ static void dest_update(struct rt_dest *d)
 	{
 		int j;
 
+		/* Not a node accepted provisionally before it answered:
+		 * until then it has no direct route and the learned one
+		 * stays. */
 		for (j = 0; j < nb_neigh; j++)
 			if (j != want && strcmp(neigh[j].addr, d->addr) == 0
+			    && (!neigh[j].provisional || neigh[j].nr_dev[0])
 			    && kernel_neigh_open(neigh[j].call, NULL, 0))
 			{
 				want = -1;
@@ -1125,6 +1129,29 @@ static void neigh_up(struct rt_neigh *v)
 	neigh_send(v, "FPACRT %d %s", RT_VERSION, cfg.callsign);
 }
 
+/*
+ * A node accepted provisionally answered the FPACRT line: it takes us as
+ * a neighbour. A route learned through another neighbour may hold its
+ * address: nodes that still list it in their fpac.nodes announce it,
+ * though the node may no longer take them as neighbours. Give it its
+ * direct route instead. While its link is open, dest_update() keeps
+ * learned routes off its address.
+ */
+static void neigh_direct_route(struct rt_neigh *v)
+{
+	struct rt_dest *d;
+
+	if ((d = dest_find(v->addr, 10, 0)) != NULL && d->installed >= 0)
+	{
+		rt_log(LOG_INFO, "%s %s was reached through %s: direct route instead", v->call, v->addr,
+		       d->inst_call);
+		kernel_route(0, d->addr, d->mask, d->inst_call, d->inst_dev);
+		d->installed = -1;
+		state_save();
+	}
+	neigh_route_set(v);
+}
+
 /* One line received from a neighbour */
 static void neigh_line(struct rt_neigh *v, char *line)
 {
@@ -1145,6 +1172,8 @@ static void neigh_line(struct rt_neigh *v, char *line)
 		}
 		v->hello = 1;
 		v->refusals = 0;
+		if (v->provisional && !v->nr_dev[0])
+			neigh_direct_route(v);
 		neigh_announce(v, 1);
 		return;
 	}
@@ -1546,6 +1575,7 @@ static struct rt_neigh *neigh_add_heard(const char *call, const char *nua, const
 {
 	struct rt_neigh *v = neigh_by_call(call);
 	struct rt_dest *d;
+	char *dev;
 
 	if (v == NULL)
 	{
@@ -1568,19 +1598,24 @@ static struct rt_neigh *neigh_add_heard(const char *call, const char *nua, const
 	/*
 	 * A route learned through another neighbour may hold its address:
 	 * nodes that still list it in their fpac.nodes announce it, though
-	 * the node may no longer take them as neighbours. The node was heard
-	 * here, from its own callsign: give it its direct route. Once its
-	 * link is open, dest_update() keeps learned routes off its address.
+	 * the node may no longer take them as neighbours. The call to it
+	 * then goes that way, and its direct route waits for its FPACRT line
+	 * (neigh_direct_route()): a node heard is not yet a node that takes
+	 * us as a neighbour, and a direct route ahead of the learned one
+	 * would send the calls of this node to a link it may refuse. A direct
+	 * route left by an earlier run goes for the same reason. Without
+	 * another way to it, the direct route is needed to call it at all.
 	 */
-	if ((d = dest_find(nua, 10, 0)) != NULL && d->installed >= 0)
+	v->nr_dev[0] = '\0';
+	if ((d = dest_find(nua, 10, 0)) == NULL || d->installed < 0)
+		neigh_route_set(v);
+	else if (kernel_has_hop(nua, 10, call)
+		 && (dev = ax25_config_get_dev(*v->port ? v->port : NULL)) != NULL)
 	{
-		rt_log(LOG_INFO, "%s %s was reached through %s: direct route instead", call, nua,
-		       d->inst_call);
-		kernel_route(0, d->addr, d->mask, d->inst_call, d->inst_dev);
-		d->installed = -1;
-		state_save();
+		rt_log(LOG_INFO, "%s %s: reached through %s, direct route removed until it answers",
+		       call, nua, d->inst_call);
+		kernel_route(0, nua, 10, call, dev);
 	}
-	neigh_route_set(v);
 	return v;
 }
 
