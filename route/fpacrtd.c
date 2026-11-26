@@ -79,6 +79,8 @@
 #define RT_ANN_JITTER		120		/* +/- seconds around it */
 #define RT_ANN_REPLY		(10 * 60)	/* At most one direct reply per node */
 #define RT_DISC_MAX		8		/* Nodes accepted provisionally */
+#define RT_DISC_REFUSALS	3		/* Sessions in a row ended before the
+						 * FPACRT line: back to the sysop */
 #define RT_MAX_PORTS		8
 #define DISC_NO			0
 #define DISC_ASK		1
@@ -107,7 +109,10 @@ struct rt_neigh {
 	int	digis;		/* Path of its Node block goes through digipeaters */
 	int	excluded;	/* No "Route = yes" in its Node block */
 	int	provisional;	/* Heard and accepted, not in fpac.nodes */
-	int	invalidated;	/* Was provisional, invalidated by the sysop */
+	int	invalidated;	/* Was provisional, invalidated by the sysop
+				 * or given back to him (refusals) */
+	int	refusals;	/* Provisional: sessions in a row ended before
+				 * its FPACRT line */
 	time_t	last_reply;	/* Last direct announcement sent to it */
 	char	nr_dev[16];	/* Device of the route set to its address, "" = none */
 	int	fd;
@@ -1001,10 +1006,26 @@ static time_t next_retry(struct rt_neigh *v)
 	}
 }
 
+static void neigh_demote(struct rt_neigh *v);
+static int list_has(const char *file, const char *call);
+
 static void neigh_close(struct rt_neigh *v, const char *why)
 {
 	int idx = v - neigh;
-	int i;
+	int i, demote = 0;
+
+	/*
+	 * A node accepted provisionally has only been heard: nothing says it
+	 * takes us as a neighbour. Its fpacrtd refuses a node missing from
+	 * its fpac.nodes ("not a declared neighbour") by closing the session
+	 * at once, which looks here like any lost session. Count the
+	 * sessions that end before its FPACRT line; after RT_DISC_REFUSALS
+	 * of them, give the node back to the sysop. Not when the sysop has
+	 * just invalidated it (fpacrtd -x).
+	 */
+	if (v->provisional && v->state != N_DOWN && !v->hello
+	    && ++v->refusals >= RT_DISC_REFUSALS && !list_has(RT_REFUSED_FILE, v->call))
+		demote = 1;
 
 	if (v->fd >= 0)
 		close(v->fd);
@@ -1029,6 +1050,8 @@ static void neigh_close(struct rt_neigh *v, const char *why)
 		dest[i].sent[idx] = 0;
 	}
 	table_update();
+	if (demote)
+		neigh_demote(v);
 }
 
 /*
@@ -1121,6 +1144,7 @@ static void neigh_line(struct rt_neigh *v, char *line)
 			return;
 		}
 		v->hello = 1;
+		v->refusals = 0;
 		neigh_announce(v, 1);
 		return;
 	}
@@ -1538,6 +1562,7 @@ static struct rt_neigh *neigh_add_heard(const char *call, const char *nua, const
 	v->excluded = 0;
 	v->provisional = 1;
 	v->invalidated = 0;
+	v->refusals = 0;
 	v->failures = 0;
 	v->retry = time(NULL);
 	/*
@@ -1571,6 +1596,35 @@ static void neigh_drop_heard(struct rt_neigh *v)
 	v->provisional = 0;
 	v->invalidated = 1;
 	rt_log(LOG_WARNING, "node %s %s invalidated by the sysop", v->call, v->addr);
+}
+
+/*
+ * A provisional neighbour ended RT_DISC_REFUSALS sessions in a row before
+ * its FPACRT line: most likely its sysop has not declared this node. Stop
+ * calling it and leave the decision to the sysop, as with FpacDiscover =
+ * ask: fpacrtd -a CALL accepts it again, fpacrtd -x CALL invalidates it.
+ */
+static void neigh_demote(struct rt_neigh *v)
+{
+	char line[128];
+
+	if (v->nr_dev[0])
+		kernel_route(0, v->addr, 10, v->call, v->nr_dev);
+	v->nr_dev[0] = '\0';
+	v->excluded = 1;
+	v->provisional = 0;
+	v->invalidated = 1;
+	v->refusals = 0;
+	list_remove(RT_DISC_FILE, v->call);
+	if (!list_has(RT_PENDING_FILE, v->call))
+	{
+		snprintf(line, sizeof(line), "%s %s %s %ld", v->call, v->addr, v->port, (long)time(NULL));
+		list_add(RT_PENDING_FILE, line);
+	}
+	rt_log(LOG_WARNING, "FPAC node %s %s ended %d sessions in a row before answering (not a declared neighbour there?): "
+	       "no longer called, waiting for the sysop (fpacrtd -a %s)",
+	       v->call, v->addr, RT_DISC_REFUSALS, v->call);
+	table_update();
 }
 
 /* Nodes accepted before a restart, and the decisions of fpacrtd -a / -x */
@@ -1639,8 +1693,12 @@ static void disc_heard(struct rt_port *p, const char *from, char *text, int dire
 	v = neigh_by_call(l3);
 	if (v != NULL && (!v->excluded || v->provisional))
 	{
-		/* Known neighbour: call it now if its session is down */
-		if (v->state == N_DOWN && v->retry > now + 5)
+		/* Known neighbour: call it now if its session is down. Not
+		 * a node accepted provisionally whose last calls failed: its
+		 * announcements come every RT_ANN_PERIOD and would cancel the
+		 * growing delay between the calls. */
+		if (v->state == N_DOWN && v->retry > now + 5
+		    && !(v->provisional && v->failures))
 		{
 			rt_log(LOG_INFO, "%s (%s) heard on %s, calling it now", v->call, v->addr, p->name);
 			v->retry = now;
@@ -1655,6 +1713,8 @@ static void disc_heard(struct rt_port *p, const char *from, char *text, int dire
 	}
 	if (v != NULL && !v->invalidated)
 		return;		/* in fpac.nodes without "Route = yes": the sysop decided */
+	if (list_has(RT_PENDING_FILE, l3))
+		return;		/* waiting for the sysop */
 
 	if (fpac_discover == DISC_NO || !rt)
 	{
