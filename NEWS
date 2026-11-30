@@ -1,5 +1,12 @@
-FPAC 4.2-rc6 (in preparation)
-=============================
+FPAC 4.2-rc6 — dynamic ROSE routes (release candidate, experimental)
+====================================================================
+
+  * fpacrtd no longer calls for ever a node heard on a port that
+    refuses us: after three refused sessions it goes back to the
+    sysop (fpacrt.pending), as with FpacDiscover = ask. Its direct
+    route waits for its answer when another neighbour already leads
+    to it. The minute check of the routes no longer adds the same
+    route again every minute ("is no longer in the kernel").
 
   * fpad no longer fails to start when the rose module makes fewer
     than ten interfaces (rose_ndevs below 10 in /etc/modprobe.d).

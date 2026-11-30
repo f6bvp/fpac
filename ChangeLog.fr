@@ -1,7 +1,33 @@
 Traduction française du ChangeLog de FPAC. Original en anglais dans le fichier ChangeLog.
 Les noms de fichiers, de fonctions et de variables sont conservés tels quels.
 
-fpac (4.2-rc6, en préparation)
+fpac (4.2-rc6)
+
+	* fpacrtd : un nœud entendu sur un port et refusé par son propre
+	  fpacrtd n'est plus appelé sans fin. Les sessions terminées
+	  avant sa ligne FPACRT sont comptées ; après trois de suite, le
+	  nœud revient au sysop comme avec FpacDiscover = ask : il passe
+	  de fpacrt.discovered à fpacrt.pending, n'est plus appelé, et sa
+	  route directe est retirée (fpacrtd -a l'accepte de nouveau,
+	  fpacrtd -x l'invalide). L'entendre de nouveau ne remet plus à
+	  zéro le délai entre les appels. Vu entre VK7HDM et F6BVP-12 :
+	  F6BVP-13 appelé trois fois toutes les 30 minutes, 107 refus
+	  par jour.
+
+	* fpacrtd : la route directe d'un nœud accepté provisoirement
+	  n'est posée qu'après sa réponse à la ligne FPACRT, quand un
+	  autre voisin mène déjà à lui ; d'ici là la route apprise est
+	  gardée et l'appel passe par elle. Un nœud joignable par aucune
+	  autre voie reçoit toujours sa route directe tout de suite.
+
+	* fpacrtd : la vérification des routes posées, chaque minute,
+	  regarde les trois voisins d'une route du noyau, et plus
+	  seulement le premier. Une route apprise placée derrière une
+	  route directe de la même adresse était crue disparue et
+	  reposée chaque minute (« route ... is no longer in the
+	  kernel », 767 fois en 13 heures chez VK7HDM), et le même voisin
+	  finissait deux fois dans la route du noyau. Une route que le
+	  noyau a déjà par ce voisin n'est plus ajoutée.
 
 	* fpad : démarre de nouveau quand le noyau a moins de dix
 	  interfaces ROSE (module rose chargé avec rose_ndevs inférieur

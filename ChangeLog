@@ -1,4 +1,30 @@
-fpac (4.2-rc6, in preparation)
+fpac (4.2-rc6)
+
+	* fpacrtd: a node heard on a port and refused by its own fpacrtd
+	  is no longer called for ever. Sessions that end before its
+	  FPACRT line are counted; after three in a row the node goes
+	  back to the sysop as with FpacDiscover = ask: it leaves
+	  fpacrt.discovered for fpacrt.pending, is no longer called, and
+	  its direct route is removed (fpacrtd -a accepts it again,
+	  fpacrtd -x invalidates it). Hearing it again no longer resets
+	  the delay between the calls. Seen between VK7HDM and F6BVP-12:
+	  F6BVP-13 called three times every 30 minutes, 107 refusals a
+	  day.
+
+	* fpacrtd: the direct route of a node accepted provisionally is
+	  set only once the node has answered its FPACRT line, when
+	  another neighbour already leads to it; until then the learned
+	  route is kept and the call goes that way. A node reached by no
+	  other way still gets its direct route at once.
+
+	* fpacrtd: the check of the installed routes, every minute,
+	  looks at the three neighbours of a kernel route, not only the
+	  first one. A learned route standing behind a direct route of
+	  the same address was taken as gone and added again every
+	  minute ("route ... is no longer in the kernel", 767 times in
+	  13 hours on VK7HDM), and the same neighbour ended up twice in
+	  the kernel route. A route the kernel already has through that
+	  neighbour is no longer added.
 
 	* fpad: starts again when the kernel has fewer than ten ROSE
 	  interfaces (rose module loaded with rose_ndevs below 10).
