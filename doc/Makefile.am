@@ -12,7 +12,8 @@ doc_DATA = 	FPAC-HOWTO.man \
 		ax25-up \
 		ax25-down \
 		README.init \
-		dynamic-routes.md
+		dynamic-routes.md \
+		fpac-protocols.md
 
 install-data-hook:
 	chmod 755 $(DESTDIR)$(docdir)/ax25
