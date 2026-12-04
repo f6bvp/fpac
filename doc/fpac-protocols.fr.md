@@ -93,6 +93,11 @@ Exemple tiré de la capture :
 
 La ligne commence par `FPAC/1` et une espace : le nom du protocole et sa
 version.
+`FPAC/1` se lit « annonce FPAC, format version 1 », à la manière de
+`HTTP/1.1` : un format que les anciens récepteurs ne sauraient pas lire
+correctement s'appellerait `FPAC/2`, et ils l'ignoreraient.
+De nouveaux champs n'exigent pas de nouvelle version (voir plus bas les
+règles du récepteur).
 Viennent ensuite des champs `CLÉ=valeur`, séparés par des espaces :
 
 | Champ | Valeur |

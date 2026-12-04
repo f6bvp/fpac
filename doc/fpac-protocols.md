@@ -88,6 +88,11 @@ Example from the capture:
 
 The line starts with `FPAC/1` and a space: the protocol name and its
 version.
+`FPAC/1` reads as "FPAC announcement, format version 1", in the manner
+of `HTTP/1.1`: a format that old receivers could not read correctly
+would be called `FPAC/2`, and they would ignore it.
+New fields do not need a new version (see the rules for a receiver
+below).
 Then come fields `KEY=value`, separated by spaces:
 
 | Field | Value |
