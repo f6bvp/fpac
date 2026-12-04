@@ -285,6 +285,10 @@ should handle the data of the call as a stream.
 
 Numbers are unsigned, in network byte order (most significant byte
 first).
+Dates are Unix times on 4 bytes, unsigned: they stay valid until
+2106, not 2038.
+FPAC reads them into a `time_t`, which has 64 bits on current systems;
+on an old system with a 32-bit `time_t`, the limit would be 2038.
 
 Status values of the response: 0 OK, 1 invalid command, 2 set error, 3
 get error.

@@ -302,6 +302,10 @@ un récepteur doit traiter les données de l'appel comme un flux.
 
 Les nombres sont sans signe, dans l'ordre du réseau (octet de poids fort
 en premier).
+Les dates sont des temps Unix sur 4 octets, sans signe : elles restent
+valables jusqu'en 2106, et non 2038.
+FPAC les lit dans un `time_t`, qui a 64 bits sur les systèmes actuels ;
+sur un ancien système à `time_t` de 32 bits, la limite serait 2038.
 
 Valeurs d'état de la réponse : 0 correct, 1 commande invalide, 2 erreur
 d'inscription, 3 erreur de lecture.
