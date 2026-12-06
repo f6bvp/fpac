@@ -697,9 +697,22 @@ static int date_comp(const void *a, const void *b)
  * WP_MAXAGE days is neither sent nor accepted between servers either
  * (fpacwpd.c). It is left out of the 0x112 vectors for the same reason.
  */
+/*
+ * F6BVP 2026-12-06: the age is compared in seconds, the way the nightly
+ * "wpmaint -d 30" marks a record deleted (wp.date < now - 30 days).
+ * In whole days ("> WP_MAXAGE" after dividing by 86400) a record stayed
+ * live one more day: from 30 to 31 days old it still counted in the
+ * vectors of a node whose wpmaint had not run yet, while the node whose
+ * wpmaint had run already left it out as an old deleted record. The
+ * vectors of two nodes whose wpmaint run at different hours then
+ * differed every day until the later run (VK7HDM 16:00 UTC, F6BVP-8
+ * 02:00 UTC: three useless rounds an hour and a "Vectors still differ"
+ * line, 17:00-03:00 Paris time). Now a record is left out at the same
+ * second whatever its deleted flag, so marking it changes no vector.
+ */
 int db_stale_live(const wp_t * wp, time_t now)
 {
-	return (!wp->is_deleted && (now - wp->date) / 86400L > WP_MAXAGE);
+	return (!wp->is_deleted && now - wp->date > WP_MAXAGE * 86400L);
 }
 
 static int vector_skips(const wp_t * wp, unsigned short version, time_t now)
@@ -708,6 +721,8 @@ static int vector_skips(const wp_t * wp, unsigned short version, time_t now)
 		return 0;
 	if (!wp->is_deleted)
 		return db_stale_live(wp, now);
+	/* WP_OBSOLETE < WP_MAXAGE: a record wpmaint has just marked deleted
+	 * stays out of the vectors, as it already was while still live. */
 	return ((now - wp->date) / 86400L > WP_OBSOLETE);
 }
 
