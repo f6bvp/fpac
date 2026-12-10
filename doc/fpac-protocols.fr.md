@@ -30,7 +30,7 @@ ROSE lui-même est décrit dans un document séparé, « Couche paquet de
 ROSE : une spécification descriptive »
 (<https://f6bvp.org/rose-spec-fr.html>).
 
-Le texte décrit FPAC 4.2-rc6 (étiquette `v4.2-rc6`, commit 3a36aff), et
+Le texte décrit FPAC 4.2 (étiquette `v4.2`), et
 il a été vérifié sur une capture de 24 heures faite sur le nœud FPAC
 F6BVP-8 les 2 et 3 décembre 2026.
 La conception de l'échange des routes, avec les raisons de chaque règle,
@@ -414,7 +414,7 @@ Un nœud n'envoie pas les fiches qu'il ignorerait lui-même.
 
 ## Sources
 
-- FPAC 4.2-rc6 : `route/fpacrtd.c` (annonce FPAC/1 et échange des
+- FPAC 4.2 : `route/fpacrtd.c` (annonce FPAC/1 et échange des
   routes), `lib/libwp.c` et `lib/wp.h` (messages des pages blanches),
   `wp/fpacwpd.c` et `wp/db.c` (serveur des pages blanches, vecteurs), et
   `doc/dynamic-routes.md`.

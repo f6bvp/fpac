@@ -1,3 +1,26 @@
+fpac (4.2)
+
+	* fpacwpd: a valid White Pages record leaves the 0x112 vectors
+	  once it is older than 30 days counted in seconds, as the
+	  nightly "wpmaint -d 30" marks it deleted, no longer after 30
+	  whole days (31 days). db_stale_live() in wp/db.c. For a whole
+	  day the record was in the vectors of a node whose wpmaint had
+	  not run yet and out of those of a node whose wpmaint had run:
+	  nodes doing their maintenance at different hours had different
+	  vectors every day ("Vectors still differ" from 17:00 to 03:00
+	  Paris time between VK7HDM and F6BVP-8, three useless rounds
+	  every hour).
+
+	* doc/fpac-protocols.md and its French translation
+	  doc/fpac-protocols.fr.md: what FPAC sends on the air in its own
+	  calls (FPAC/1 announcement, FPACRT route exchange, White Pages
+	  messages and vectors), checked against a 24-hour capture on
+	  F6BVP-8. Installed with the other documents.
+
+	* configure.ac: version 4.2. 4.2 is 4.2-rc6 with the two changes
+	  above; it ran on the nine nodes of the network since 30/11
+	  (fpacwpd since 06/12) without a fault.
+
 fpac (4.2-rc6)
 
 	* fpacrtd: a node heard on a port and refused by its own fpacrtd

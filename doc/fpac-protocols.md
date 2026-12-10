@@ -27,7 +27,7 @@ ROSE itself is described in a separate document, "ROSE packet layer: a
 descriptive specification"
 (<https://github.com/f6bvp/rose-spec>).
 
-The text describes FPAC 4.2-rc6 (tag `v4.2-rc6`, commit 3a36aff), and it
+The text describes FPAC 4.2 (tag `v4.2`), and it
 was checked against a 24-hour capture made on the FPAC node F6BVP-8 on 2
 and 3 December 2026.
 The design of the route exchange, with the reasons behind each rule, is
@@ -391,7 +391,7 @@ A node does not send the records it would itself ignore.
 
 ## Sources
 
-- FPAC 4.2-rc6: `route/fpacrtd.c` (FPAC/1 announcement and route
+- FPAC 4.2: `route/fpacrtd.c` (FPAC/1 announcement and route
   exchange), `lib/libwp.c` and `lib/wp.h` (White Pages messages),
   `wp/fpacwpd.c` and `wp/db.c` (White Pages server, vectors), and
   `doc/dynamic-routes.md`.

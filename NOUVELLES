@@ -1,3 +1,38 @@
+FPAC 4.2 — routes ROSE dynamiques
+=================================
+
+Cette version rassemble les six versions candidates 4.2-rc1 à
+4.2-rc6, décrites plus bas, et un correctif de plus. La 4.2-rc6 a
+tourné sur les neuf nœuds du réseau depuis le 30 novembre 2026 sans
+défaut.
+
+  * Routes ROSE dynamiques : le nouveau démon fpacrtd apprend les
+    routes auprès des voisins directs, pose la route du noyau vers
+    chaque voisin marqué « Route = yes », et peut trouver seul un
+    nouveau nœud (FpacAnnounce, FpacDiscover, commande sysop HNodes).
+    Rien ne change sur un nœud qui ne le demande pas. Voir fpacrtd(1),
+    doc/dynamic-routes.md et doc/fpac-protocols.fr.md (nouveau : ce
+    que FPAC envoie sur l'air, en anglais et en français).
+
+  * Accès sysop plus sûr : SYSop n'accepte plus le mot de passe en
+    clair ; la clé MD5 fonctionne sur les nœuds 64 bits ; nouveau
+    programme fpacmd5. Le fpac.conf d'exemple ne donne plus de shell
+    root depuis la radio.
+
+  * Nouvelles commandes du nœud : DOc, NNetrom, QSl ; l'aide (HELP) et
+    la raison d'un appel ROSE refusé en français. Nouveau script
+    d'installation fpac-node-setup.
+
+  * De nombreuses corrections sur ce que tapent les utilisateurs
+    (Connect), sur fpad au démarrage et avec moins de dix interfaces
+    ROSE, sur le moniteur et sur l'échange des pages blanches.
+
+  * Nouveau dans la 4.2 : fpacwpd sort une vieille fiche des pages
+    blanches des vecteurs à la même seconde que le « wpmaint -d 30 »
+    de la nuit la marque supprimée. Des nœuds qui font leur
+    maintenance à des heures différentes n'ont plus des vecteurs
+    différents pendant une journée (« Vectors still differ »).
+
 FPAC 4.2-rc6 — routes ROSE dynamiques (version candidate, expérimentale)
 ========================================================================
 

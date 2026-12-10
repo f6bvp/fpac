@@ -1,6 +1,30 @@
 Traduction française du ChangeLog de FPAC. Original en anglais dans le fichier ChangeLog.
 Les noms de fichiers, de fonctions et de variables sont conservés tels quels.
 
+fpac (4.2)
+
+	* fpacwpd : une fiche valide des pages blanches sort des vecteurs
+	  0x112 dès qu'elle a plus de 30 jours comptés en secondes, comme
+	  le « wpmaint -d 30 » de la nuit la marque supprimée, et non plus
+	  après 30 jours entiers (31 jours). db_stale_live() dans wp/db.c.
+	  Pendant toute une journée la fiche était dans les vecteurs d'un
+	  nœud dont wpmaint n'était pas encore passé et hors de ceux d'un
+	  nœud dont wpmaint était passé : des nœuds qui font leur
+	  maintenance à des heures différentes avaient des vecteurs
+	  différents chaque jour (« Vectors still differ » de 17:00 à
+	  03:00 heure de Paris entre VK7HDM et F6BVP-8, trois tours
+	  inutiles par heure).
+
+	* doc/fpac-protocols.md et sa traduction française
+	  doc/fpac-protocols.fr.md : ce que FPAC envoie sur l'air dans ses
+	  propres appels (annonce FPAC/1, échange des routes FPACRT,
+	  messages et vecteurs des pages blanches), vérifié sur une capture
+	  de 24 heures sur F6BVP-8. Installés avec les autres documents.
+
+	* configure.ac : version 4.2. La 4.2 est la 4.2-rc6 avec les deux
+	  changements ci-dessus ; elle a tourné sur les neuf nœuds du
+	  réseau depuis le 30/11 (fpacwpd depuis le 06/12) sans défaut.
+
 fpac (4.2-rc6)
 
 	* fpacrtd : un nœud entendu sur un port et refusé par son propre
