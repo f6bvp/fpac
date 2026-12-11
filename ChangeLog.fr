@@ -1,6 +1,21 @@
 Traduction française du ChangeLog de FPAC. Original en anglais dans le fichier ChangeLog.
 Les noms de fichiers, de fonctions et de variables sont conservés tels quels.
 
+fpac (4.2.1)
+
+	* fpacrtd : un voisin joint par la route du noyau que fpacrtd a
+	  posée pour lui (neigh_route_set()) est maintenant annoncé aux
+	  autres voisins. dest_cost() dans route/fpacrtd.c rendait -1 pour
+	  son adresse, parce que dest_update() n'installe rien par-dessus
+	  cette route : un voisin « Route = yes » sans ligne dans
+	  fpac.routes, ou un nœud accepté provisoirement, n'était connu que
+	  du nœud qui l'entend. Vu le 11/12/2026 : f6bvp-6, entendu par
+	  f6bvp-12 seulement, restait injoignable depuis f6bvp-8 et
+	  f6bvp-10 ; avec le correctif, ils apprennent sa route par
+	  F6BVP-13 en moins de 15 s.
+
+	* configure.ac : version 4.2.1.
+
 fpac (4.2)
 
 	* fpacwpd : une fiche valide des pages blanches sort des vecteurs

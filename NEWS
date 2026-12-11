@@ -1,3 +1,11 @@
+FPAC 4.2.1 — fpacrtd fix
+========================
+
+  * fpacrtd now announces to its other neighbours a neighbour reached
+    through the kernel route it set for it: a "Route = yes" node with
+    no line in fpac.routes, or a node accepted provisionally, is no
+    longer known only to the node that hears it.
+
 FPAC 4.2 — dynamic ROSE routes
 ==============================
 

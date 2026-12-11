@@ -1,3 +1,11 @@
+FPAC 4.2.1 — correctif de fpacrtd
+=================================
+
+  * fpacrtd annonce maintenant à ses autres voisins un voisin joint
+    par la route du noyau qu'il a posée pour lui : un nœud
+    « Route = yes » sans ligne dans fpac.routes, ou un nœud accepté
+    provisoirement, n'est plus connu du seul nœud qui l'entend.
+
 FPAC 4.2 — routes ROSE dynamiques
 =================================
 

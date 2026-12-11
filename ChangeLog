@@ -1,3 +1,17 @@
+fpac (4.2.1)
+
+	* fpacrtd: a neighbour reached through the kernel route fpacrtd
+	  set for it (neigh_route_set()) is now announced to the other
+	  neighbours. dest_cost() in route/fpacrtd.c returned -1 for its
+	  address, because dest_update() installs nothing over that
+	  route: a "Route = yes" neighbour with no line in fpac.routes,
+	  or a node accepted provisionally, was known only to the node
+	  that hears it. Seen on 11/12/2026: f6bvp-6, heard by f6bvp-12
+	  only, stayed out of reach of f6bvp-8 and f6bvp-10; with the
+	  fix they learn its route through F6BVP-13 within 15 s.
+
+	* configure.ac: version 4.2.1.
+
 fpac (4.2)
 
 	* fpacwpd: a valid White Pages record leaves the 0x112 vectors
