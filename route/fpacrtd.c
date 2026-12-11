@@ -701,7 +701,15 @@ static int dest_cost(struct rt_dest *d)
 		return 1;
 	if ((best = dest_best(d)) < 0)
 		return -1;
-	if (d->installed < 0 && !d->manual)
+	/* The address of the best neighbour itself, reached through the
+	 * route neigh_route_set() gave it: dest_update() installs nothing
+	 * over that route, yet the kernel routes the address. Without this,
+	 * a "Route = yes" neighbour with no line in fpac.routes, or a node
+	 * accepted provisionally, was never announced to the other
+	 * neighbours (f6bvp-6 heard by f6bvp-12 only, 11 Dec 2026). */
+	if (d->installed < 0 && !d->manual
+	    && !(d->mask == 10 && neigh[best].nr_dev[0]
+		 && strcmp(neigh[best].addr, d->addr) == 0))
 		return -1;
 	return d->cost[best];
 }
