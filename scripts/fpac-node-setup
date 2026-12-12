@@ -46,6 +46,8 @@ Answers file (one KEY=value per line, # for comments):
   PASSWORD=...          sysop password of fpacnode (random if empty)
   NETROM=yes            also a NET/ROM node
   NRCALL=F6BVP-14  NRALIAS=BVPN6
+  ANNOUNCE=yes          announce the node (FpacAnnounce): a neighbour that accepts
+                        new nodes then has nothing to add by hand
   SERVICE=yes           install and enable fpac-node.service
   NEIGHBOUR1="F6BVP-12 F6BVP-13 2080 835201 44.168.19.9 10092 yes"
   NEIGHBOUR2=...        L2-call L3-call DNIC address IP UDP-port fpacrtd(yes/no)
@@ -142,6 +144,8 @@ if [ "${A[NETROM]}" = yes ]; then
 	ask NRCALL "Indicatif NET/ROM, ex. F6BVP-14" "NET/ROM callsign, e.g. F6BVP-14" "" call_ok "$CALLHELP"
 	ask NRALIAS "Alias NET/ROM (6 caractères au plus), ex. BVPN6" "NET/ROM alias (6 characters max), e.g. BVPN6" "" alias_ok "$(m "1 à 6 lettres ou chiffres" "1 to 6 letters or digits")"
 fi
+ask ANNOUNCE "Annoncer le nœud, pour que ses voisins puissent l'accepter sans rien écrire (oui/non)" "Announce the node, so that its neighbours can accept it without writing anything (yes/no)" "$YN" yesno_ok "$YNHELP"
+A[ANNOUNCE]=$(yesno "${A[ANNOUNCE]}")
 ask SERVICE "Installer le service fpac-node, qui démarre le nœud avec la machine (oui/non)" "Install the fpac-node service, which starts the node at boot (yes/no)" "$YN" yesno_ok "$YNHELP"
 A[SERVICE]=$(yesno "${A[SERVICE]}")
 
@@ -260,12 +264,12 @@ if [ -e "$TPL" ]; then
 	    -e "s|^Password .*|Password  = ${A[PASSWORD]}|" -e "s|^City .*|City      = ${A[CITY]}|" \
 	    -e "s|^State .*|State     = ${A[STATE]}|" -e "s|^Country .*|Country   = ${A[COUNTRY]}|" \
 	    -e "s|^Locator .*|Locator   = $(up "${A[LOCATOR]}")|" -e "s|^UserPort .*|UserPort  = axudp|" \
-	    -e "s|^DefPort .*|DefPort   = axudp|" -e "/^Route\(Announce\|Learn\) *=/d" \
-	    -e "s|^# End of Node Information|#\n# Dynamic ROSE routes (fpacrtd): announce and learn, no fixed route\nRouteAnnounce = yes\nRouteLearn    = all\n# End of Node Information|" \
+	    -e "s|^DefPort .*|DefPort   = axudp|" -e "/^\(RouteAnnounce\|RouteLearn\|FpacAnnounce\) *=/d" \
+	    -e "s|^# End of Node Information|#\n# Dynamic ROSE routes (fpacrtd): announce and learn, no fixed route\nRouteAnnounce = yes\nRouteLearn    = all\n# Announce this node: a neighbour may accept it by itself\nFpacAnnounce  = ${A[ANNOUNCE]}\n# End of Node Information|" \
 	    "$TPL" > "$ETC/fpac.conf.new"
 	sed -i "1i # $STAMP" "$ETC/fpac.conf.new"
 	mv -f "$ETC/fpac.conf.new" "$ETC/fpac.conf"
-	grep -q '^RouteAnnounce' "$ETC/fpac.conf" || printf '\nRouteAnnounce = yes\nRouteLearn    = all\n' >> "$ETC/fpac.conf"
+	grep -q '^RouteAnnounce' "$ETC/fpac.conf" || printf '\nRouteAnnounce = yes\nRouteLearn    = all\nFpacAnnounce  = %s\n' "${A[ANNOUNCE]}" >> "$ETC/fpac.conf"
 else
 	m "fpac-node-setup : pas de fpac.conf de départ (installez d'abord FPAC) ; fpac.conf non écrit" "fpac-node-setup: no fpac.conf to start from (install FPAC first); fpac.conf not written" >&2
 fi
@@ -372,6 +376,14 @@ MSG=$ETC/to-send-to-neighbours.txt
 	for n in "${NEIGH[@]}"; do
 		set -- $n
 		echo "=== For the sysop of $(up "$2") ($5)"
+		if [ "${A[ANNOUNCE]}" = yes ] && [ "$7" = yes ]; then
+			echo "Nothing to add if your node accepts new nodes, that is if it has both:"
+			echo "   - \"learn yes\" or \"learn yes b\" in ax25ipd.conf, and no route for ${A[L2CALL]%-*} there;"
+			echo "   - fpacrtd from FPAC 4.2 or later, without \"FpacDiscover = no\" in fpac.conf."
+			echo "   ${A[L3CALL]} announces itself and is accepted within minutes: see \"fpacrtd -l\"."
+			echo "   With \"FpacDiscover = ask\", accept it: fpacrtd -a ${A[L3CALL]}"
+			echo "Otherwise:"
+		fi
 		echo "1. In ax25ipd.conf, BEFORE any route whose SSID is 0 for the same callsign"
 		echo "   (a route like \"route $(echo ${A[L2CALL]%-*} | tr A-Z a-z)-0 ...\" catches every SSID):"
 		echo "     route $(echo ${A[L2CALL]} | tr A-Z a-z) ${A[INETADDR]} udp ${A[UDPPORT]} b"
@@ -396,8 +408,8 @@ echo "  $SBIN: fpac-node-start fpac-node-stop"
 m "À envoyer aux voisins : $MSG" "To send to the neighbours: $MSG"
 if [ -z "$DEST" ]; then
 	echo
-	m "Ensuite : envoyez ce fichier aux voisins ; quand ils ont ajouté les lignes et" "Next: send that file to the neighbours; when they have added the lines and"
-	m "redémarré, démarrez le nœud :" "restarted, start the node:"
+	m "Ensuite : envoyez ce fichier aux voisins. Ceux qui acceptent les nouveaux nœuds n'ont" "Next: send that file to the neighbours. Those that accept new nodes have nothing"
+	m "rien à ajouter ; les autres ajoutent les lignes et redémarrent. Démarrez le nœud :" "to add; the others add the lines and restart. Start the node:"
 	if [ "${A[SERVICE]}" = yes ]; then
 		echo "  systemctl daemon-reload; systemctl enable --now fpac-node"
 	else

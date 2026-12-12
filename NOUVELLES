@@ -9,8 +9,9 @@ FPAC 4.2.2 — correctif de fpacrtd, fpac-node-setup en français
 
   * Le script de configuration d'un nouveau nœud, fpac-node-setup,
     parle français ou anglais (option -l fr|en) et vérifie chaque
-    réponse dès qu'elle est tapée. Les nœuds déjà configurés n'ont
-    rien à changer.
+    réponse dès qu'elle est tapée. Il annonce aussi le nouveau nœud :
+    un voisin qui accepte les nouveaux nœuds n'a rien à ajouter. Les
+    nœuds déjà configurés n'ont rien à changer.
 
 FPAC 4.2.1 — correctif de fpacrtd
 =================================

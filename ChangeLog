@@ -25,8 +25,13 @@ fpac (4.2.2)
 	* fpac-node-setup: each typed answer is checked at once, and only
 	  the wrong one is asked again. Before, an error was reported
 	  after the last question and everything had to be typed again.
-	  UDP ports above 65535 are refused. The files written from the
-	  same answers are unchanged.
+	  UDP ports above 65535 are refused.
+
+	* fpac-node-setup: new question, announce the node (ANNOUNCE in an
+	  answers file, yes by default): it writes FpacAnnounce in
+	  fpac.conf. The text for the neighbours says first when they
+	  have nothing to add: "learn yes" in their ax25ipd.conf and
+	  fpacrtd without FpacDiscover = no.
 
 	* configure.ac: version 4.2.2.
 

@@ -30,7 +30,12 @@ fpac (4.2.2)
 	  seule la question en erreur est reposée. Avant, une erreur
 	  n'était signalée qu'après la dernière question et il fallait
 	  tout retaper. Les ports UDP au-dessus de 65535 sont refusés.
-	  Les fichiers écrits à partir des mêmes réponses sont inchangés.
+
+	* fpac-node-setup : nouvelle question, annoncer le nœud (ANNOUNCE
+	  dans un fichier de réponses, oui par défaut) : elle écrit
+	  FpacAnnounce dans fpac.conf. Le texte pour les voisins dit
+	  d'abord quand ils n'ont rien à ajouter : « learn yes » dans
+	  leur ax25ipd.conf et fpacrtd sans FpacDiscover = no.
 
 	* configure.ac : version 4.2.2.
 
