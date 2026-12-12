@@ -48,6 +48,9 @@ fpac (4.2.2)
 	  et ne faisait que se plaindre de ses ports. Un ax25d.conf écrit
 	  par le sysop est conservé.
 
+	* fpac.dnic, fpac.dnic(5), FPAC-HOWTO : l'Espagne a le DNIC 2140,
+	  et non 2120, qui est Monaco (itu.dnic était juste).
+
 	* configure.ac : version 4.2.2.
 
 fpac (4.2.1)
