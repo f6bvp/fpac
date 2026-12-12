@@ -15,7 +15,18 @@ This page is for those who install or update an FPAC node on a machine **without
 ssh user@192.168.1.50
 ```
 
-You do not know the address of the machine? Look at the list of devices in your router, or plug in a screen and a keyboard for a moment and type `hostname -I`. If SSH does not answer, install it from that keyboard: `sudo apt install openssh-server`.
+**This line is an example: do not copy it as it is.** Replace:
+
+- `user` with the **user name** (the *login*) chosen when Linux was installed on the node machine. It is neither the name of the machine nor your account on the computer where you type the command. If you forgot it, type `whoami` on the node machine;
+- `192.168.1.50` with the **IP address of the node machine** on your local network. It often starts with `192.168.` or `10.`. To find it, look at the list of devices in your router, or plug a screen and a keyboard into the machine for a moment and type `hostname -I` (if several addresses show, take the one of your local network).
+
+For example, if the user is `peter` and the address `192.168.0.23`: `ssh peter@192.168.0.23`
+
+At the first login, answer `yes` to the question about the authenticity of the machine, then type the password of that user. Nothing shows while you type the password: this is normal.
+
+For a machine installed somewhere else, use the public IP address or the Internet name of the site instead. The router there must forward the SSH port to the machine; if that port is not 22, add it: `ssh -p 2222 peter@example.org`.
+
+If SSH does not answer, install it from that keyboard: `sudo apt install openssh-server`.
 
 **2. Check the machine.**
 
@@ -78,7 +89,7 @@ sudo fpac-node-setup
 cat /usr/local/etc/ax25/to-send-to-neighbours.txt
 ```
 
-Or, to fetch it, type this **on your computer**, not on the node:
+Or, to fetch it, type this **on your computer**, not on the node, replacing `user` and `192.168.1.50` as for [the SSH login](#before-you-start) (the final dot is part of the command):
 
 ```
 scp user@192.168.1.50:/usr/local/etc/ax25/to-send-to-neighbours.txt .

@@ -15,7 +15,18 @@ Cette page s'adresse à ceux qui installent ou mettent à jour un nœud FPAC sur
 ssh utilisateur@192.168.1.50
 ```
 
-Vous ne connaissez pas l'adresse de la machine ? Regardez la liste des appareils de votre box, ou branchez un instant un écran et un clavier et tapez `hostname -I`. Si SSH ne répond pas, installez-le depuis ce clavier : `sudo apt install openssh-server`.
+**Cette ligne est un exemple : ne la recopiez pas telle quelle.** Remplacez :
+
+- `utilisateur` par le **nom d'utilisateur** (le *login*) choisi en installant Linux sur la machine du nœud. Ce n'est ni le nom de la machine, ni votre compte sur l'ordinateur d'où vous tapez la commande. Si vous l'avez oublié, tapez `whoami` sur la machine du nœud ;
+- `192.168.1.50` par l'**adresse IP de la machine du nœud** sur votre réseau local. Elle commence souvent par `192.168.` ou `10.`. Pour la trouver, regardez la liste des appareils de votre box, ou branchez un instant un écran et un clavier sur la machine et tapez `hostname -I` (si plusieurs adresses s'affichent, prenez celle de votre réseau local).
+
+Par exemple, si l'utilisateur est `pierre` et l'adresse `192.168.0.23` : `ssh pierre@192.168.0.23`
+
+À la première connexion, répondez `yes` à la question sur l'authenticité de la machine, puis tapez le mot de passe de cet utilisateur. Rien ne s'affiche pendant la frappe du mot de passe : c'est normal.
+
+Pour une machine installée ailleurs que chez vous, mettez à la place l'adresse IP publique ou le nom Internet du site. La box de ce site doit rediriger le port SSH vers la machine ; si ce port n'est pas le 22, ajoutez-le : `ssh -p 2222 pierre@exemple.org`.
+
+Si SSH ne répond pas, installez-le depuis ce clavier : `sudo apt install openssh-server`.
 
 **2. Vérifier la machine.**
 
@@ -78,7 +89,7 @@ sudo fpac-node-setup
 cat /usr/local/etc/ax25/to-send-to-neighbours.txt
 ```
 
-Ou bien, pour le récupérer, tapez ceci **sur votre ordinateur** et non sur le nœud :
+Ou bien, pour le récupérer, tapez ceci **sur votre ordinateur** et non sur le nœud, en remplaçant `utilisateur` et `192.168.1.50` comme pour [la connexion SSH](#avant-de-commencer) (le point final fait partie de la commande) :
 
 ```
 scp utilisateur@192.168.1.50:/usr/local/etc/ax25/to-send-to-neighbours.txt .
