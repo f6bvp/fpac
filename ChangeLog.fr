@@ -3,6 +3,23 @@ Les noms de fichiers, de fonctions et de variables sont conservés tels quels.
 
 fpac (4.2.2)
 
+	* fpacrtd : un nœud entendu sur un port qui a terminé trois
+	  sessions avant sa ligne FPACRT n'est plus rendu au sysop pour
+	  toujours. Il est essayé de nouveau quand il est entendu après
+	  une heure, puis deux, quatre... jusqu'à 24 heures tant qu'il
+	  refuse ; une ligne FPACRT ramène le délai à une heure.
+	  fpacrtd -a l'accepte toujours tout de suite et fpacrtd -x
+	  l'invalide toujours pour de bon. Un fpacrtd arrêté une
+	  demi-heure suffisait à perdre le nœud : F4KLO-13 est resté
+	  coupé de F6BVP-13 du 07/12 au 12/12/2026. Le cinquième champ de
+	  fpacrt.pending compte les refus ; les lignes à quatre champs,
+	  écrites par FpacDiscover = ask ou par les versions 4.2-rc6 à
+	  4.2.1, attendent toujours fpacrtd -a.
+
+	* fpacrtd : une session ouverte par un tel nœud n'est plus comptée
+	  comme un refus. Trois appels gardés par son noyau et reçus d'un
+	  coup après fpacrtd -a le bloquaient de nouveau en une seconde.
+
 	* fpac-node-setup : le dialogue existe en français et en anglais.
 	  Option -l fr|en, ou FPAC_LANG dans l'environnement ; par
 	  défaut, français si la langue du système, le clavier ou le

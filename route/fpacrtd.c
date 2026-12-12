@@ -79,6 +79,9 @@
 #define RT_ANN_JITTER		120		/* +/- seconds around it */
 #define RT_ANN_REPLY		(10 * 60)	/* At most one direct reply per node */
 #define RT_DISC_MAX		8		/* Nodes accepted provisionally */
+#define RT_DISC_RETRY		(60 * 60)	/* A node that refused us is tried again
+						 * this long after, doubled each time */
+#define RT_DISC_RETRY_MAX	(24 * 60 * 60)
 #define RT_DISC_REFUSALS	3		/* Sessions in a row ended before the
 						 * FPACRT line: back to the sysop */
 #define RT_MAX_PORTS		8
@@ -113,6 +116,7 @@ struct rt_neigh {
 				 * or given back to him (refusals) */
 	int	refusals;	/* Provisional: sessions in a row ended before
 				 * its FPACRT line */
+	int	demotions;	/* Times given back to the sysop in a row */
 	time_t	last_reply;	/* Last direct announcement sent to it */
 	char	nr_dev[16];	/* Device of the route set to its address, "" = none */
 	int	fd;
@@ -1033,9 +1037,11 @@ static void neigh_close(struct rt_neigh *v, const char *why)
 	 * at once, which looks here like any lost session. Count the
 	 * sessions that end before its FPACRT line; after RT_DISC_REFUSALS
 	 * of them, give the node back to the sysop. Not when the sysop has
-	 * just invalidated it (fpacrtd -x).
+	 * just invalidated it (fpacrtd -x). A session opened by the node is
+	 * not a refusal: when its route comes back, its kernel may send at
+	 * once all the calls it held, for sessions already given up.
 	 */
-	if (v->provisional && v->state != N_DOWN && !v->hello
+	if (v->provisional && v->state != N_DOWN && !v->hello && !v->incoming
 	    && ++v->refusals >= RT_DISC_REFUSALS && !list_has(RT_REFUSED_FILE, v->call))
 		demote = 1;
 
@@ -1180,6 +1186,7 @@ static void neigh_line(struct rt_neigh *v, char *line)
 		}
 		v->hello = 1;
 		v->refusals = 0;
+		v->demotions = 0;
 		if (v->provisional && !v->nr_dev[0])
 			neigh_direct_route(v);
 		neigh_announce(v, 1);
@@ -1601,6 +1608,7 @@ static struct rt_neigh *neigh_add_heard(const char *call, const char *nua, const
 	v->provisional = 1;
 	v->invalidated = 0;
 	v->refusals = 0;
+	v->demotions = 0;
 	v->failures = 0;
 	v->retry = time(NULL);
 	/*
@@ -1643,10 +1651,47 @@ static void neigh_drop_heard(struct rt_neigh *v)
 
 /*
  * A provisional neighbour ended RT_DISC_REFUSALS sessions in a row before
- * its FPACRT line: most likely its sysop has not declared this node. Stop
- * calling it and leave the decision to the sysop, as with FpacDiscover =
- * ask: fpacrtd -a CALL accepts it again, fpacrtd -x CALL invalidates it.
+ * its FPACRT line: its sysop has not declared this node, or its fpacrtd was
+ * stopped for a while. Stop calling it. It is tried again when it is heard
+ * after a delay (pending_retry()); before that fpacrtd -a CALL accepts it
+ * again, and fpacrtd -x CALL invalidates it for good.
+ *
+ * Its line in RT_PENDING_FILE has a fifth field, the number of times in a
+ * row it was given back. The nodes of FpacDiscover = ask have four.
  */
+static long disc_retry_delay(int demotions)
+{
+	long delay = RT_DISC_RETRY;
+
+	while (--demotions > 0 && delay < RT_DISC_RETRY_MAX)
+		delay *= 2;
+	return delay < RT_DISC_RETRY_MAX ? delay : RT_DISC_RETRY_MAX;
+}
+
+/* A node waiting in RT_PENDING_FILE is heard: the number of times it was
+ * given back if it may be tried again now, 0 if it waits */
+static int pending_retry(const char *call, time_t now)
+{
+	char line[128], word[16];
+	int n, retry = 0;
+	long when;
+	FILE *fp;
+
+	if ((fp = fopen(RT_PENDING_FILE, "r")) == NULL)
+		return 0;
+	while (fgets(line, sizeof(line), fp))
+		if (sscanf(line, "%15s %*s %*s %ld %d", word, &when, &n) == 3
+		    && strcasecmp(word, call) == 0)
+		{
+			/* a date to come: the clock was wrong */
+			if (n > 0 && (now < when || now - when >= disc_retry_delay(n)))
+				retry = n;
+			break;
+		}
+	fclose(fp);
+	return retry;
+}
+
 static void neigh_demote(struct rt_neigh *v)
 {
 	char line[128];
@@ -1658,15 +1703,15 @@ static void neigh_demote(struct rt_neigh *v)
 	v->provisional = 0;
 	v->invalidated = 1;
 	v->refusals = 0;
+	v->demotions++;
 	list_remove(RT_DISC_FILE, v->call);
-	if (!list_has(RT_PENDING_FILE, v->call))
-	{
-		snprintf(line, sizeof(line), "%s %s %s %ld", v->call, v->addr, v->port, (long)time(NULL));
-		list_add(RT_PENDING_FILE, line);
-	}
+	list_remove(RT_PENDING_FILE, v->call);
+	snprintf(line, sizeof(line), "%s %s %s %ld %d", v->call, v->addr, v->port,
+		 (long)time(NULL), v->demotions);
+	list_add(RT_PENDING_FILE, line);
 	rt_log(LOG_WARNING, "FPAC node %s %s ended %d sessions in a row before answering (not a declared neighbour there?): "
-	       "no longer called, waiting for the sysop (fpacrtd -a %s)",
-	       v->call, v->addr, RT_DISC_REFUSALS, v->call);
+	       "not called for %ld min, then tried again when heard (now: fpacrtd -a %s, never: fpacrtd -x %s)",
+	       v->call, v->addr, RT_DISC_REFUSALS, disc_retry_delay(v->demotions) / 60, v->call, v->call);
 	table_update();
 }
 
@@ -1709,7 +1754,7 @@ static void disc_heard(struct rt_port *p, const char *from, char *text, int dire
 	const char *why;
 	struct rt_neigh *v;
 	char *tok, *save = NULL;
-	int rt = 0, i;
+	int rt = 0, retry = 0, i;
 	time_t now = time(NULL);
 
 	if (strncmp(text, "FPAC/1 ", 7) != 0)
@@ -1756,8 +1801,8 @@ static void disc_heard(struct rt_port *p, const char *from, char *text, int dire
 	}
 	if (v != NULL && !v->invalidated)
 		return;		/* in fpac.nodes without "Route = yes": the sysop decided */
-	if (list_has(RT_PENDING_FILE, l3))
-		return;		/* waiting for the sysop */
+	if (list_has(RT_PENDING_FILE, l3) && (retry = pending_retry(l3, now)) == 0)
+		return;		/* waiting for the sysop, or for its delay */
 
 	if (fpac_discover == DISC_NO || !rt)
 	{
@@ -1772,7 +1817,7 @@ static void disc_heard(struct rt_port *p, const char *from, char *text, int dire
 		return;
 	}
 	snprintf(line, sizeof(line), "%s %s %s %ld", l3, nua, p->name, (long)now);
-	if (fpac_discover == DISC_ASK)
+	if (fpac_discover == DISC_ASK && !retry)	/* retry: accepted once */
 	{
 		if (!list_has(RT_PENDING_FILE, l3))
 		{
@@ -1795,6 +1840,8 @@ static void disc_heard(struct rt_port *p, const char *from, char *text, int dire
 	}
 	if ((v = neigh_add_heard(l3, nua, p->name)) == NULL)
 		return;
+	v->demotions = retry;
+	list_remove(RT_PENDING_FILE, l3);
 	list_remove(RT_DISC_FILE, l3);
 	list_add(RT_DISC_FILE, line);
 	rt_log(LOG_WARNING, "FPAC node %s %s heard on %s%s: accepted provisionally (fpacrtd -x %s to invalidate it)",

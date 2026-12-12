@@ -1,5 +1,21 @@
 fpac (4.2.2)
 
+	* fpacrtd: a node heard on a port that ended three sessions
+	  before its FPACRT line is no longer given back to the sysop for
+	  good. It is tried again when it is heard after one hour, then
+	  two, four... up to 24 hours while it keeps refusing; an FPACRT
+	  line brings the delay back to one hour. fpacrtd -a still accepts
+	  it at once and fpacrtd -x still invalidates it for good. A
+	  fpacrtd stopped for half an hour was enough to lose the node:
+	  F4KLO-13 stayed out of F6BVP-13 from 07/12 to 12/12/2026. The
+	  fifth field of fpacrt.pending counts the refusals; lines with
+	  four fields, written by FpacDiscover = ask or by 4.2-rc6 to
+	  4.2.1, still wait for fpacrtd -a.
+
+	* fpacrtd: a session opened by such a node is no longer counted as
+	  a refusal. Three calls held by its kernel and received at once
+	  after fpacrtd -a blocked it again within a second.
+
 	* fpac-node-setup: the dialogue exists in French and in English.
 	  Option -l fr|en, or FPAC_LANG in the environment; by default,
 	  French if the system language, the keyboard or the time zone is

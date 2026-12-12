@@ -1,10 +1,16 @@
-FPAC 4.2.2 — fpac-node-setup en français et en anglais
-======================================================
+FPAC 4.2.2 — correctif de fpacrtd, fpac-node-setup en français
+==============================================================
+
+  * fpacrtd essaie de nouveau, après une heure puis de moins en moins
+    souvent, un nœud découvert qui ne répondait pas. Avant, une courte
+    panne de ce nœud le coupait jusqu'à ce que le sysop tape
+    fpacrtd -a. Les nœuds déjà en attente (fpacrtd -l) demandent une
+    dernière fois fpacrtd -a.
 
   * Le script de configuration d'un nouveau nœud, fpac-node-setup,
     parle français ou anglais (option -l fr|en) et vérifie chaque
     réponse dès qu'elle est tapée. Les nœuds déjà configurés n'ont
-    rien à changer ; les démons de FPAC sont les mêmes qu'en 4.2.1.
+    rien à changer.
 
 FPAC 4.2.1 — correctif de fpacrtd
 =================================

@@ -1,10 +1,14 @@
-FPAC 4.2.2 — fpac-node-setup in French and English
-==================================================
+FPAC 4.2.2 — fpacrtd fix, fpac-node-setup in French and English
+===============================================================
+
+  * fpacrtd tries again, after one hour then less and less often, a
+    discovered node that did not answer. Before, a short failure of
+    this node cut it off until the sysop typed fpacrtd -a. Nodes
+    already waiting (fpacrtd -l) need fpacrtd -a one last time.
 
   * The configuration script of a new node, fpac-node-setup, speaks
     French or English (option -l fr|en), and checks each answer as it
-    is typed. Nodes already configured have nothing to change; the
-    FPAC daemons are the same as in 4.2.1.
+    is typed. Nodes already configured have nothing to change.
 
 FPAC 4.2.1 — fpacrtd fix
 ========================
