@@ -4312,7 +4312,12 @@ static void hn_fpacrtd(const char *opt, const char *call)
 	strcpy(strrchr(prog, '/') ? strrchr(prog, '/') + 1 : prog, "fpacrtd");
 	if (access(AX25_LOCALSTATEDIR "fpac", W_OK) != 0)
 	{
-		node_msg(T("This session may not change the FPAC files (%s)"), strerror(errno));
+		/* fpacnode started by a user from a shell: the SYSop command
+		 * gives no right on the files, only root has it */
+		if (errno == EACCES && geteuid() != 0)
+			node_msg("%s", T("fpacnode was not started as root: it may not change the FPAC files. Leave the node, then run: sudo fpacnode"));
+		else
+			node_msg(T("This session may not change the FPAC files (%s)"), strerror(errno));
 		return;
 	}
 	if (pipe(fd) < 0)

@@ -195,6 +195,8 @@ static const struct msg_pair catalog[] =
 	  "usage : hnodes  |  hnodes <indicatif>  |  hnodes -x <indicatif>" },
 	{ "Accepting or invalidating a node is reserved to the sysop (SYSop command)",
 	  "Accepter ou invalider un nœud est réservé au sysop (commande SYSop)" },
+	{ "fpacnode was not started as root: it may not change the FPAC files. Leave the node, then run: sudo fpacnode",
+	  "fpacnode n'a pas été lancé en root : il ne peut pas modifier les fichiers FPAC. Quittez le nœud, puis lancez : sudo fpacnode" },
 	{ "This session may not change the FPAC files (%s)",
 	  "Cette session ne peut pas modifier les fichiers FPAC (%s)" },
 	{ "cannot run %s: %s",

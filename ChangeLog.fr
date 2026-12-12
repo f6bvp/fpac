@@ -53,6 +53,11 @@ fpac (4.2.2)
 
 	* configure.ac : version 4.2.2.
 
+	* fpacnode : HNodes <indicatif>, refusé parce que fpacnode a été
+	  lancé par un utilisateur et non par root, dit de lancer sudo
+	  fpacnode. La commande SYSop ne donne aucun droit sur les fichiers
+	  du système.
+
 	* doc : headless-node.md et headless-node.fr.md, installation et
 	  mise à jour d'un nœud sur une machine sans bureau, en mode texte
 	  (SSH, tmux). Cités dans README.
