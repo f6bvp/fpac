@@ -37,6 +37,17 @@ fpac (4.2.2)
 	  d'abord quand ils n'ont rien à ajouter : « learn yes » dans
 	  leur ax25ipd.conf et fpacrtd sans FpacDiscover = no.
 
+	* fpac-node-setup : le script de démarrage trouve le nom de
+	  l'interface quand kissattach écrit deux fois sa ligne. Il
+	  prenait deux lignes pour le nom, affichait « kissattach failed »
+	  et laissait backoff_type à sa valeur par défaut au lieu de 0 (vu
+	  à la première installation réelle, F1OYP-9).
+
+	* fpac-node-setup : sans NET/ROM, l'exemple ax25d.conf des outils
+	  AX.25 est remplacé par un fichier vide. ax25d démarrait avec lui
+	  et ne faisait que se plaindre de ses ports. Un ax25d.conf écrit
+	  par le sysop est conservé.
+
 	* configure.ac : version 4.2.2.
 
 fpac (4.2.1)

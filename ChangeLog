@@ -33,6 +33,16 @@ fpac (4.2.2)
 	  have nothing to add: "learn yes" in their ax25ipd.conf and
 	  fpacrtd without FpacDiscover = no.
 
+	* fpac-node-setup: the start script finds the device name when
+	  kissattach writes its line twice. It took two lines for the name,
+	  said "kissattach failed" and left backoff_type at its default
+	  instead of 0 (seen on the first real installation, F1OYP-9).
+
+	* fpac-node-setup: without NET/ROM, the sample ax25d.conf of the
+	  AX.25 tools is replaced by an empty one. ax25d was started with
+	  it and only complained about its ports. An ax25d.conf written by
+	  the sysop is kept.
+
 	* configure.ac: version 4.2.2.
 
 fpac (4.2.1)
