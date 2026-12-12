@@ -53,6 +53,10 @@ fpac (4.2.2)
 
 	* configure.ac : version 4.2.2.
 
+	* doc : headless-node.md et headless-node.fr.md, installation et
+	  mise à jour d'un nœud sur une machine sans bureau, en mode texte
+	  (SSH, tmux). Cités dans README.
+
 fpac (4.2.1)
 
 	* fpacrtd : un voisin joint par la route du noyau que fpacrtd a

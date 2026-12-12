@@ -7,6 +7,14 @@ https://github.com/ve7fet/fpac
 There are even more updates and Release Candidates available from here  :
 http://f6bvp.org/ax25-libraries-utilities-applications/
 
+INSTALLING OR UPDATING WITHOUT A DESKTOP (text mode, SSH)
+========================================================
+
+Ubuntu Server, Debian without a desktop, Raspberry Pi OS Lite, remote machine:
+    doc/headless-node.md       http://f6bvp.org/fpac-headless.html
+Machine sans bureau, administree a distance :
+    doc/headless-node.fr.md    http://f6bvp.org/fpac-sans-bureau.html
+
 VERIFYING DOWNLOADS FROM f6bvp.org (minisign)
 =============================================
 
