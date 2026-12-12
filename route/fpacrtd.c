@@ -58,10 +58,13 @@
 #define RT_RETRY_SECOND		(5 * 60)	/* After the 2nd */
 #define RT_STABLE		(10 * 60)	/* A session up that long resets the count */
 #define RT_CONNECT_TIMEOUT	120
+#define RT_DIRECT_TIMEOUT	20		/* Same, while the route through another
+						 * node is taken away for the call */
 #define RT_START_DELAY		30		/* Before the first call */
 #define RT_MISSED_MAX		3		/* Tables without the route */
 #define RT_TRIGGER_DELAY	10		/* Groups triggered updates */
 #define RT_CHECK_PERIOD		60		/* Neighbours state check */
+#define RT_LINK_PERIOD		5		/* Direct links check */
 #define RT_HOLD			60		/* Reference distance kept after a loss */
 
 #define RT_WP_MAX_AGE		(30 * 24 * 3600)	/* Node records older are not used */
@@ -121,6 +124,11 @@ struct rt_neigh {
 	char	nr_dev[16];	/* Device of the route set to its address, "" = none */
 	int	fd;
 	int	state;
+	int	open;		/* Its direct link is restarted, see links_refresh() */
+	time_t	relayed;	/* Session through another node since, 0 = direct */
+	int	relay_tries;	/* Relayed sessions closed to try the direct link */
+	int	direct_try;	/* Call under way without the route through
+				 * another node, see neigh_connect() */
 	int	incoming;	/* Session opened by the neighbour */
 	int	hello;		/* FPACRT line received */
 	int	nb_rcvd;	/* R lines since the last E */
@@ -676,6 +684,11 @@ static int learn_allowed(int mask)
  * ceiling of 6), and a ROSE call made then went round in circles. The
  * reference is forgotten RT_HOLD seconds after the destination has no
  * feasible route left, once the withdrawals have gone round.
+ *
+ * A neighbour whose direct link is closed is passed over, even when its
+ * session is up: the session then goes through another node, and no route
+ * can be installed through that neighbour. It used to hide the next best
+ * one (F1OYP-9, link to F6BVP-9 cut, 12 Dec 2026).
  */
 static int dest_best(struct rt_dest *d)
 {
@@ -683,7 +696,7 @@ static int dest_best(struct rt_dest *d)
 
 	for (i = 0; i < nb_neigh; i++)
 	{
-		if (neigh[i].state != N_UP || d->cost[i] == 0)
+		if (neigh[i].state != N_UP || !neigh[i].open || d->cost[i] == 0)
 			continue;
 		if (d->fd && d->cost[i] - 1 >= d->fd)
 			continue;
@@ -736,7 +749,7 @@ static void dest_feasible(struct rt_dest *d)
 		return;
 	d->lost = time(NULL);
 	for (i = 0; i < nb_neigh; i++)
-		if (neigh[i].state == N_UP && d->cost[i])
+		if (neigh[i].state == N_UP && neigh[i].open && d->cost[i])
 			held++;
 	if (held)
 		rt_log(LOG_INFO, "%.*s/%d: %d route(s) left that could loop through us, not used for %d s",
@@ -777,7 +790,8 @@ static void dest_update(struct rt_dest *d)
 		for (j = 0; j < nb_neigh; j++)
 			if (j != want && strcmp(neigh[j].addr, d->addr) == 0
 			    && (!neigh[j].provisional || neigh[j].nr_dev[0])
-			    && kernel_neigh_open(neigh[j].call, NULL, 0))
+			    && (kernel_neigh_open(neigh[j].call, NULL, 0)
+				|| (neigh[j].direct_try && neigh[j].state == N_CONNECTING)))
 			{
 				want = -1;
 				break;
@@ -1004,6 +1018,21 @@ static void neigh_send(struct rt_neigh *v, const char *fmt, ...)
 	neigh_flush(v);
 }
 
+/*
+ * Is this neighbour announced by another one, whose link is open? Then it is
+ * alive and only our link to it is down.
+ */
+static int neigh_alive(struct rt_neigh *v)
+{
+	struct rt_dest *d = dest_find(v->addr, 10, 0);
+	int i;
+
+	for (i = 0; d != NULL && i < nb_neigh; i++)
+		if (&neigh[i] != v && neigh[i].state == N_UP && neigh[i].open && d->cost[i])
+			return 1;
+	return 0;
+}
+
 /* When to call a neighbour again after a failed call or a lost session */
 static time_t next_retry(struct rt_neigh *v)
 {
@@ -1018,7 +1047,7 @@ static time_t next_retry(struct rt_neigh *v)
 		return now + RT_RETRY_SECOND;
 	default:
 		v->failures = 2;
-		return now + RT_RETRY;
+		return now + (neigh_alive(v) ? RT_RETRY_SECOND : RT_RETRY);
 	}
 }
 
@@ -1039,9 +1068,11 @@ static void neigh_close(struct rt_neigh *v, const char *why)
 	 * of them, give the node back to the sysop. Not when the sysop has
 	 * just invalidated it (fpacrtd -x). A session opened by the node is
 	 * not a refusal: when its route comes back, its kernel may send at
-	 * once all the calls it held, for sessions already given up.
+	 * once all the calls it held, for sessions already given up. Nor is
+	 * a direct call without an answer while the link is known to be down.
 	 */
 	if (v->provisional && v->state != N_DOWN && !v->hello && !v->incoming
+	    && !v->direct_try
 	    && ++v->refusals >= RT_DISC_REFUSALS && !list_has(RT_REFUSED_FILE, v->call))
 		demote = 1;
 
@@ -1055,6 +1086,8 @@ static void neigh_close(struct rt_neigh *v, const char *why)
 	v->state = N_DOWN;
 	v->hello = 0;
 	v->incoming = 0;
+	v->relayed = 0;
+	v->direct_try = 0;
 	for (i = 0; i < v->nb_queue; i++)
 		free(v->queue[i]);
 	v->nb_queue = 0;
@@ -1077,6 +1110,11 @@ static void neigh_close(struct rt_neigh *v, const char *why)
  * changed since the last announcement. Split horizon: never to the
  * neighbour the destination was learned from, nor to the one the
  * kernel really uses for it.
+ *
+ * Nothing through a session that does not use the direct link: the
+ * neighbour could install no route through us, and up to 4.2.1 our costs
+ * hid from it the ones of its other neighbours. links_refresh() sends the
+ * table when the link opens.
  */
 static void neigh_announce(struct rt_neigh *v, int full)
 {
@@ -1084,7 +1122,7 @@ static void neigh_announce(struct rt_neigh *v, int full)
 	char hop[10];
 	int i, cost, n = 0;
 
-	if (!rt_announce || v->state != N_UP || !v->hello)
+	if (!rt_announce || v->state != N_UP || !v->hello || !v->open)
 		return;
 
 	for (i = 0; i < nb_dest; i++)
@@ -1135,6 +1173,9 @@ static void neigh_up(struct rt_neigh *v)
 {
 	v->state = N_UP;
 	v->hello = 0;
+	v->direct_try = 0;
+	v->relayed = 0;
+	v->open = kernel_neigh_open(v->call, NULL, 0);
 	v->nb_rcvd = 0;
 	v->last_table = time(NULL);
 	v->up_since = v->last_table;
@@ -1293,9 +1334,28 @@ static int rose_sockaddr(struct full_sockaddr_rose *sa, const char *addr)
 static void neigh_connect(struct rt_neigh *v)
 {
 	struct full_sockaddr_rose local, remote;
+	struct rt_dest *d = NULL;
 	int flag = 1;
 
 	v->retry = time(NULL) + RT_RETRY;
+	v->direct_try = 0;
+	/*
+	 * The link is down and the kernel has two ways to the address: the
+	 * neighbour itself and another node, which we learned. It would take
+	 * the open one, and nothing would ever call the neighbour directly.
+	 * Take the learned one away for the time of this call; dest_update()
+	 * puts it back when the call fails.
+	 */
+	if (!kernel_neigh_open(v->call, NULL, 0)
+	    && (d = dest_find(v->addr, 10, 0)) != NULL && d->installed >= 0
+	    && strcasecmp(d->inst_call, v->call) != 0
+	    && kernel_has_hop(v->addr, 10, v->call))
+	{
+		kernel_route(0, d->addr, d->mask, d->inst_call, d->inst_dev);
+		d->installed = -1;
+		state_save();
+		v->direct_try = 1;
+	}
 	if (rose_sockaddr(&local, cfg.fulladdr) != 0 || rose_sockaddr(&remote, v->addr) != 0)
 		return;
 	if ((v->fd = socket(AF_ROSE, SOCK_SEQPACKET, 0)) < 0)
@@ -1310,11 +1370,18 @@ static void neigh_connect(struct rt_neigh *v)
 		close(v->fd);
 		v->fd = -1;
 		v->retry = next_retry(v);
+		if (v->direct_try)
+		{
+			v->direct_try = 0;
+			dest_update(d);
+		}
 		return;
 	}
 	v->state = N_CONNECTING;
 	v->incoming = 0;
-	v->deadline = time(NULL) + RT_CONNECT_TIMEOUT;
+	/* Short when the other way is taken away: the kernel goes on calling
+	 * the link after we gave up, and links_refresh() sees it open */
+	v->deadline = time(NULL) + (v->direct_try ? RT_DIRECT_TIMEOUT : RT_CONNECT_TIMEOUT);
 }
 
 static void listen_accept(void)
@@ -1961,11 +2028,72 @@ static void on_signal(int sig)
 		stop = 1;
 }
 
+/*
+ * State of the direct links. A ROSE call reaches a neighbour whose link is
+ * down through another node, as any other address: its session is up, yet
+ * no route can go through it. Such a session is of no use and must not
+ * prevent the direct link from being called: close it after a while and
+ * call the neighbour directly.
+ */
+static void links_refresh(time_t now)
+{
+	int i, open, changed = 0;
+
+	for (i = 0; i < nb_neigh; i++)
+	{
+		struct rt_neigh *v = &neigh[i];
+
+		if (v->excluded)
+			continue;
+		open = kernel_neigh_open(v->call, NULL, 0);
+		if (open != v->open)
+		{
+			v->open = open;
+			changed = 1;
+			/* It opened without us: no need to wait */
+			if (open && v->state == N_DOWN && v->retry > now + 5)
+				v->retry = now + 5;
+			if (open && v->state == N_UP)
+				neigh_announce(v, 1);
+		}
+		if (open)
+		{
+			v->relayed = 0;
+			v->relay_tries = 0;
+			continue;
+		}
+		if (v->state != N_UP)
+			continue;
+		if (v->relayed == 0)
+		{
+			v->relayed = now;
+			if (v->relay_tries == 0)
+				rt_log(LOG_INFO, "%s (%s): session through another node, its direct link is down: no route through it",
+				       v->call, v->addr);
+		}
+		else if (now - v->relayed >= (v->relay_tries ? RT_RETRY_SECOND : RT_RETRY_FIRST))
+		{
+			v->relay_tries = 1;
+			neigh_close(v, "session through another node, the direct link is tried");
+			v->retry = now;
+		}
+	}
+	if (changed)
+		table_update();
+}
+
 static void timers(void)
 {
+	static time_t next_links;
 	static time_t next_check;
 	time_t now = time(NULL);
 	int i;
+
+	if (now >= next_links)
+	{
+		next_links = now + RT_LINK_PERIOD;
+		links_refresh(now);
+	}
 
 	if (fpac_announce && nb_ports && now >= next_announce)
 	{

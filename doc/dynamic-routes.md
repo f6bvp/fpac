@@ -673,6 +673,16 @@ random latencies of 0.3 to 3 s, then of 0.5 to 10 s:
 
 With hold 60 s, a real backup is taken after 60 s at most.
 
+**Only the direct link counts (4.2.2).** When the link to a neighbour is
+down, a ROSE call still reaches it through another node, and its
+`fpacrtd` session comes back that way. No route can go through that
+neighbour as long as the direct link is closed: its costs are ignored,
+and nothing is announced to it. The session is closed after one minute,
+then every 5 minutes, to call the neighbour over the direct link; the
+learned route to its own address is taken away for 20 seconds at most
+during that call. Before 4.2.2 such a session hid the backup route, and
+the direct link was not called again (F1OYP-9, 2026-12-12).
+
 One more keyword in `fpac.conf`, inactive by default:
 
 | Keyword           | Values      | Effect                      |
@@ -1365,6 +1375,17 @@ f6bvp-8 arrêté, session f6bvp-8 / F6CNB coupée, F3KT qui redémarre),
 
 Avec un oubli de 60 s, un vrai chemin de secours est pris au plus
 tard après 60 s.
+
+**Seule la liaison directe compte (4.2.2).** Quand la liaison vers un
+voisin est coupée, un appel ROSE l'atteint encore par un autre nœud, et
+sa session `fpacrtd` revient par ce chemin. Aucune route ne peut passer
+par ce voisin tant que la liaison directe est fermée : ses coûts sont
+ignorés, et rien ne lui est annoncé. La session est fermée au bout d'une
+minute, puis toutes les 5 minutes, pour rappeler le voisin par la
+liaison directe ; la route apprise vers sa propre adresse est retirée
+pendant 20 secondes au plus, le temps de cet appel. Avant la 4.2.2, une
+telle session masquait la route de secours, et la liaison directe
+n'était plus rappelée (F1OYP-9, 12/12/2026).
 
 Un mot-clé de plus dans `fpac.conf`, inactif par défaut :
 

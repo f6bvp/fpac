@@ -20,6 +20,18 @@ fpac (4.2.2)
 	  comme un refus. Trois appels gardés par son noyau et reçus d'un
 	  coup après fpacrtd -a le bloquaient de nouveau en une seconde.
 
+	* fpacrtd : un voisin dont la liaison directe est coupée ne masque
+	  plus la route de secours. Sa session revenait par un autre nœud,
+	  et fpacrtd le reprenait comme meilleur voisin : aucune route ne
+	  pouvait passer par lui et le suivant n'était pas essayé. La
+	  liaison directe n'était pas non plus rappelée une fois rétablie.
+	  Désormais, seuls les voisins dont la liaison directe est ouverte
+	  servent et reçoivent nos routes, et la liaison directe est
+	  rappelée après 1 minute, puis toutes les 5 minutes. Trouvé en
+	  coupant la liaison entre F1OYP-9 et F6BVP-9 le 12/12/2026 ;
+	  vérifié avec quatre nœuds en machines virtuelles, tous en 4.2.2
+	  puis mélangés avec le fpacrtd précédent.
+
 	* fpac-node-setup : le dialogue existe en français et en anglais.
 	  Option -l fr|en, ou FPAC_LANG dans l'environnement ; par
 	  défaut, français si la langue du système, le clavier ou le

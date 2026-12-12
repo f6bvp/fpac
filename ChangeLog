@@ -16,6 +16,17 @@ fpac (4.2.2)
 	  a refusal. Three calls held by its kernel and received at once
 	  after fpacrtd -a blocked it again within a second.
 
+	* fpacrtd: a neighbour whose direct link is down no longer hides the
+	  backup route. Its session came back through another node, and
+	  fpacrtd took it as the best next hop again: no route could be
+	  installed through it and the next best one was not tried. Nor was
+	  the direct link called again once it worked. Now only neighbours
+	  with an open direct link are used and told our routes, and the
+	  direct link is called again after 1 minute, then every 5 minutes.
+	  Found by cutting the link between F1OYP-9 and F6BVP-9 on
+	  12/12/2026; checked with four nodes in virtual machines, all in
+	  4.2.2 and mixed with the previous fpacrtd.
+
 	* fpac-node-setup: the dialogue exists in French and in English.
 	  Option -l fr|en, or FPAC_LANG in the environment; by default,
 	  French if the system language, the keyboard or the time zone is
