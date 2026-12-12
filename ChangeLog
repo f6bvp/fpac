@@ -1,3 +1,19 @@
+fpac (4.2.2)
+
+	* fpac-node-setup: the dialogue exists in French and in English.
+	  Option -l fr|en, or FPAC_LANG in the environment; by default,
+	  French if the system language, the keyboard or the time zone is
+	  French (Raspberry Pi OS often keeps its English locale). The
+	  text for the neighbours stays in English.
+
+	* fpac-node-setup: each typed answer is checked at once, and only
+	  the wrong one is asked again. Before, an error was reported
+	  after the last question and everything had to be typed again.
+	  UDP ports above 65535 are refused. The files written from the
+	  same answers are unchanged.
+
+	* configure.ac: version 4.2.2.
+
 fpac (4.2.1)
 
 	* fpacrtd: a neighbour reached through the kernel route fpacrtd

@@ -17,18 +17,21 @@
 #   -a FILE  read the answers from FILE (KEY=value lines, see -h)
 #   -d DIR   write everything under DIR instead of / (test, no root needed)
 #   -y       do not ask for confirmation before writing
+#   -l LANG  language of the dialogue, fr or en. Default: FPAC_LANG, else French
+#            if the system language, the keyboard or the time zone is French
 #
 # Bernard Pidoux F6BVP, November 2026. GPL like FPAC.
 
 set -euo pipefail
-VERSION="2026-11-15"
-ANSWERS=""; DEST=""; YES=0
-while getopts "a:d:yh" o; do
+VERSION="2026-12-12"
+ANSWERS=""; DEST=""; YES=0; LNG=${FPAC_LANG:-}
+while getopts "a:d:l:yh" o; do
 	case $o in
 	a) ANSWERS=$OPTARG ;;
 	d) DEST=$OPTARG ;;
 	y) YES=1 ;;
-	*) sed -n '2,24p' "$0" | sed 's/^# \{0,1\}//'
+	l) LNG=$OPTARG ;;
+	*) sed -n '2,26p' "$0" | sed 's/^# \{0,1\}//'
 	   cat <<'EOF'
 
 Answers file (one KEY=value per line, # for comments):
@@ -51,8 +54,23 @@ EOF
 	esac
 done
 
-die() { echo "fpac-node-setup: $*" >&2; exit 1; }
-[ -n "$DEST" ] || [ "$(id -u)" = 0 ] || die "run it as root (sudo), or with -d DIR to try it"
+# Many nodes keep the default English locale: look at the keyboard and the
+# time zone too.
+french() {
+	case "${LC_ALL:-${LC_MESSAGES:-${LANG:-}}}" in fr*) return 0 ;; esac
+	grep -qsE '^LANG="?fr' /etc/default/locale && return 0
+	grep -qsE '^XKBLAYOUT="?fr' /etc/default/keyboard && return 0
+	case "$(readlink /etc/localtime 2>/dev/null || true)" in */Europe/Paris) return 0 ;; esac
+	return 1
+}
+case "$LNG" in
+	fr*) LNG=fr ;;
+	"")  if french; then LNG=fr; else LNG=en; fi ;;
+	*)   LNG=en ;;
+esac
+m() { if [ $LNG = fr ]; then echo "$1"; else echo "$2"; fi; }	# m "french" "english"
+die() { echo "fpac-node-setup: $(m "$1" "${2:-$1}")" >&2; exit 1; }
+[ -n "$DEST" ] || [ "$(id -u)" = 0 ] || die "à lancer en root (sudo), ou avec -d DOSSIER pour un essai" "run it as root (sudo), or with -d DIR to try it"
 ROOT=${DEST:-}
 ETC=$ROOT/usr/local/etc/ax25
 SBIN=$ROOT/usr/local/sbin
@@ -62,7 +80,7 @@ UNIT=$ROOT/etc/systemd/system/fpac-node.service
 declare -A A
 NEIGH=()
 if [ -n "$ANSWERS" ]; then
-	[ -r "$ANSWERS" ] || die "cannot read $ANSWERS"
+	[ -r "$ANSWERS" ] || die "lecture impossible : $ANSWERS" "cannot read $ANSWERS"
 	while IFS= read -r l; do
 		l=${l%%#*}; [[ $l =~ ^[[:space:]]*$ ]] && continue
 		k=${l%%=*}; v=${l#*=}; k=${k//[[:space:]]/}
@@ -71,81 +89,113 @@ if [ -n "$ANSWERS" ]; then
 	done < "$ANSWERS"
 fi
 
-ask() {	# ask KEY "question" default
-	local k=$1 q=$2 d=${3:-} r
+up() { echo "$1" | tr a-z A-Z; }
+# Checks, used on each typed answer, then on the whole (answers file)
+call_ok()    { [[ $(up "$1") =~ ^[A-Z0-9]{1,6}(-([0-9]|1[0-5]))?$ ]]; }
+dnic_ok()    { [[ $1 =~ ^[0-9]{4}$ ]]; }
+address_ok() { [[ $1 =~ ^[0-9]{6}$ ]]; }
+port_ok()    { [[ $1 =~ ^[0-9]{1,5}$ ]] && [ $((10#$1)) -ge 1 ] && [ $((10#$1)) -le 65535 ]; }
+locator_ok() { [[ $1 =~ ^[A-Ra-r]{2}[0-9]{2}([A-Xa-x]{2})?$ ]]; }
+alias_ok()   { [[ $(up "$1") =~ ^[A-Z0-9]{1,6}$ ]]; }
+host_ok()    { [[ $1 =~ ^[A-Za-z0-9._:-]+$ ]]; }
+yesno_ok()   { [[ $1 =~ ^([yY]([eE][sS])?|[oO]([uU][iI])?|[nN]([oO][nN]?)?)$ ]]; }
+any_ok()     { :; }
+yesno()      { if [[ $1 =~ ^[yYoO] ]]; then echo yes; else echo no; fi; }
+CALLHELP=$(m "indicatif, avec un SSID de 0 à 15 : F1ABC-8" "callsign, with an SSID from 0 to 15: F1ABC-8")
+
+typed() {	# typed "question" default check "what is expected": answer in R
+	while :; do
+		read -r -p "$1${2:+ [$2]} : " R < /dev/tty || die "saisie interrompue, rien n'est écrit" "input closed, nothing written"
+		R=${R#"${R%%[![:space:]]*}"}; R=${R%"${R##*[![:space:]]}"}
+		R=${R:-$2}
+		$3 "$R" && return 0
+		echo "    -> $(m "attendu" "expected") : $4"
+	done
+}
+ask() {	# ask KEY "french" "english" default check "what is expected"
+	local k=$1
 	[ -n "${A[$k]+x}" ] && return 0
-	if [ -n "$ANSWERS" ]; then A[$k]=$d; return 0; fi
-	read -r -p "$q${d:+ [$d]}: " r < /dev/tty
-	A[$k]=${r:-$d}
+	if [ -n "$ANSWERS" ]; then A[$k]=${4:-}; return 0; fi
+	typed "$(m "$2" "$3")" "${4:-}" "${5:-any_ok}" "${6:-}"
+	A[$k]=$R
 }
 
 ipguess=$(ip -4 route get 44.0.0.1 2>/dev/null | sed -n 's/.* src \([0-9.]*\).*/\1/p' || true)
-echo "== FPAC node identity"
-ask L2CALL "Callsign of the AX.25 port (level 2), e.g. F6BVP-6"
-ask L3CALL "ROSE callsign of the node (level 3), e.g. F6BVP-7"
-ask TRCALL "Callsign of the route tracer, e.g. F6BVP-15"
-ask DNIC "DNIC (4 digits, 2080 = France)" 2080
-ask ADDRESS "ROSE address (6 digits)"
-ask INETADDR "IP address the neighbours will send to" "$ipguess"
-ask UDPPORT "UDP port of ax25ipd on this node" 10093
-ask CITY "City"; ask STATE "State or postcode"; ask COUNTRY "Country" France
-ask LOCATOR "Maidenhead locator, e.g. JN18DV"
-ask PASSWORD "Sysop password of fpacnode (empty = random)" ""
+YN=$(m oui yes); NN=$(m non no); YNHELP=$(m "oui ou non" "yes or no")
+m "== Identité du nœud FPAC" "== FPAC node identity"
+ask L2CALL "Indicatif du port AX.25 (niveau 2), ex. F6BVP-6" "Callsign of the AX.25 port (level 2), e.g. F6BVP-6" "" call_ok "$CALLHELP"
+ask L3CALL "Indicatif ROSE du nœud (niveau 3), ex. F6BVP-7" "ROSE callsign of the node (level 3), e.g. F6BVP-7" "" call_ok "$CALLHELP"
+ask TRCALL "Indicatif du traceur de routes, ex. F6BVP-15" "Callsign of the route tracer, e.g. F6BVP-15" "" call_ok "$CALLHELP"
+ask DNIC "DNIC (4 chiffres, 2080 = France)" "DNIC (4 digits, 2080 = France)" 2080 dnic_ok "$(m "4 chiffres" "4 digits")"
+ask ADDRESS "Adresse ROSE (6 chiffres)" "ROSE address (6 digits)" "" address_ok "$(m "6 chiffres" "6 digits")"
+ask INETADDR "Adresse IP où les voisins enverront leurs trames" "IP address the neighbours will send to" "$ipguess" host_ok "$(m "adresse IP ou nom de machine" "IP address or host name")"
+ask UDPPORT "Port UDP d'ax25ipd sur ce nœud" "UDP port of ax25ipd on this node" 10093 port_ok "$(m "un nombre de 1 à 65535" "a number from 1 to 65535")"
+ask CITY "Ville" "City"
+ask STATE "Code postal ou région" "State or postcode"
+ask COUNTRY "Pays" "Country" France
+ask LOCATOR "Locator, ex. JN18DV" "Maidenhead locator, e.g. JN18DV" "" locator_ok "JN18DV"
+ask PASSWORD "Mot de passe sysop de fpacnode (vide = tiré au hasard)" "Sysop password of fpacnode (empty = random)"
 [ -n "${A[PASSWORD]}" ] || A[PASSWORD]=$(tr -dc 'a-z0-9' < /dev/urandom 2>/dev/null | head -c 12 || true)
-ask NETROM "Also a NET/ROM node (yes/no)" no
+ask NETROM "Le nœud est-il aussi un nœud NET/ROM (oui/non)" "Also a NET/ROM node (yes/no)" "$NN" yesno_ok "$YNHELP"
+A[NETROM]=$(yesno "${A[NETROM]}")
 if [ "${A[NETROM]}" = yes ]; then
-	ask NRCALL "NET/ROM callsign, e.g. F6BVP-14"
-	ask NRALIAS "NET/ROM alias (6 characters max), e.g. BVPN6"
+	ask NRCALL "Indicatif NET/ROM, ex. F6BVP-14" "NET/ROM callsign, e.g. F6BVP-14" "" call_ok "$CALLHELP"
+	ask NRALIAS "Alias NET/ROM (6 caractères au plus), ex. BVPN6" "NET/ROM alias (6 characters max), e.g. BVPN6" "" alias_ok "$(m "1 à 6 lettres ou chiffres" "1 to 6 letters or digits")"
 fi
-ask SERVICE "Install and enable the fpac-node service (yes/no)" yes
+ask SERVICE "Installer le service fpac-node, qui démarre le nœud avec la machine (oui/non)" "Install the fpac-node service, which starts the node at boot (yes/no)" "$YN" yesno_ok "$YNHELP"
+A[SERVICE]=$(yesno "${A[SERVICE]}")
 
+end_or_call() { [ -z "$1" ] || call_ok "$1"; }
 if [ ${#NEIGH[@]} -eq 0 ] && [ -z "$ANSWERS" ]; then
-	echo "== Direct neighbours (ask their sysop: callsigns, ROSE address, IP, UDP port)"
+	m "== Voisins directs (demandez à leur sysop : indicatifs, adresse ROSE, IP, port UDP)" \
+	  "== Direct neighbours (ask their sysop: callsigns, ROSE address, IP, UDP port)"
 	while :; do
-		read -r -p "Neighbour L2 callsign (empty = done): " n2 < /dev/tty
-		[ -z "$n2" ] && break
-		read -r -p "  its ROSE (L3) callsign: " n3 < /dev/tty
-		read -r -p "  its DNIC [2080]: " nd < /dev/tty; nd=${nd:-2080}
-		read -r -p "  its ROSE address (6 digits): " na < /dev/tty
-		read -r -p "  its IP address or host name: " ni < /dev/tty
-		read -r -p "  its UDP port [10093]: " np < /dev/tty; np=${np:-10093}
-		read -r -p "  does it run fpacrtd, FPAC 4.2 (yes/no) [yes]: " nr < /dev/tty; nr=${nr:-yes}
+		typed "$(m "Indicatif AX.25 (niveau 2) du voisin (vide = terminé)" "Neighbour L2 callsign (empty = done)")" "" end_or_call "$CALLHELP"; n2=$R
+		if [ -z "$n2" ]; then
+			[ ${#NEIGH[@]} -gt 0 ] && break
+			echo "    -> $(m "il faut au moins un voisin" "give at least one direct neighbour")"; continue
+		fi
+		typed "$(m "  son indicatif ROSE (niveau 3)" "  its ROSE (L3) callsign")" "" call_ok "$CALLHELP"; n3=$R
+		typed "$(m "  son DNIC" "  its DNIC")" 2080 dnic_ok "$(m "4 chiffres" "4 digits")"; nd=$R
+		typed "$(m "  son adresse ROSE (6 chiffres)" "  its ROSE address (6 digits)")" "" address_ok "$(m "6 chiffres" "6 digits")"; na=$R
+		typed "$(m "  son adresse IP ou son nom de machine" "  its IP address or host name")" "" host_ok "$(m "adresse IP ou nom de machine" "IP address or host name")"; ni=$R
+		typed "$(m "  son port UDP" "  its UDP port")" 10093 port_ok "$(m "un nombre de 1 à 65535" "a number from 1 to 65535")"; np=$R
+		typed "$(m "  utilise-t-il fpacrtd, FPAC 4.2 ou plus (oui/non)" "  does it run fpacrtd, FPAC 4.2 or later (yes/no)")" "$YN" yesno_ok "$YNHELP"; nr=$(yesno "$R")
 		NEIGH+=("$n2 $n3 $nd $na $ni $np $nr")
 	done
 fi
 
 # ---------------------------------------------------------------- checks
-up() { echo "$1" | tr a-z A-Z; }
 for k in L2CALL L3CALL TRCALL; do A[$k]=$(up "${A[$k]}"); done
-call_ok() { [[ $1 =~ ^[A-Z0-9]{1,6}(-([0-9]|1[0-5]))?$ ]]; }
-for k in L2CALL L3CALL TRCALL; do call_ok "${A[$k]}" || die "$k: bad callsign '${A[$k]}'"; done
-[[ ${A[DNIC]} =~ ^[0-9]{4}$ ]] || die "DNIC must have 4 digits"
-[[ ${A[ADDRESS]} =~ ^[0-9]{6}$ ]] || die "ADDRESS must have 6 digits"
-[[ ${A[UDPPORT]} =~ ^[0-9]+$ ]] || die "UDPPORT must be a number"
-[ -n "${A[INETADDR]}" ] || die "INETADDR is empty"
-[[ ${A[LOCATOR]} =~ ^[A-Ra-r]{2}[0-9]{2}([A-Xa-x]{2})?$ ]] || die "bad locator '${A[LOCATOR]}'"
+for k in L2CALL L3CALL TRCALL; do call_ok "${A[$k]}" || die "$k : indicatif incorrect « ${A[$k]} »" "$k: bad callsign '${A[$k]}'"; done
+dnic_ok "${A[DNIC]}" || die "DNIC : 4 chiffres attendus" "DNIC must have 4 digits"
+address_ok "${A[ADDRESS]}" || die "ADDRESS : 6 chiffres attendus" "ADDRESS must have 6 digits"
+port_ok "${A[UDPPORT]}" || die "UDPPORT : un nombre de 1 à 65535 attendu" "UDPPORT must be a number from 1 to 65535"
+[ -n "${A[INETADDR]}" ] || die "INETADDR est vide" "INETADDR is empty"
+locator_ok "${A[LOCATOR]}" || die "locator incorrect « ${A[LOCATOR]} »" "bad locator '${A[LOCATOR]}'"
 if [ "${A[NETROM]}" = yes ]; then
 	A[NRCALL]=$(up "${A[NRCALL]}"); A[NRALIAS]=$(up "${A[NRALIAS]}")
-	call_ok "${A[NRCALL]}" || die "NRCALL: bad callsign"
-	[[ ${A[NRALIAS]} =~ ^[A-Z0-9]{1,6}$ ]] || die "NRALIAS: 1 to 6 letters or digits"
+	call_ok "${A[NRCALL]}" || die "NRCALL : indicatif incorrect" "NRCALL: bad callsign"
+	alias_ok "${A[NRALIAS]}" || die "NRALIAS : 1 à 6 lettres ou chiffres" "NRALIAS: 1 to 6 letters or digits"
 fi
-[ ${#NEIGH[@]} -gt 0 ] || die "give at least one direct neighbour"
+[ ${#NEIGH[@]} -gt 0 ] || die "il faut au moins un voisin direct" "give at least one direct neighbour"
 for n in "${NEIGH[@]}"; do
 	set -- $n
-	[ $# -eq 7 ] || die "neighbour '$n': 7 fields expected (L2 L3 DNIC address IP port yes/no)"
-	call_ok "$(up "$1")" && call_ok "$(up "$2")" || die "neighbour '$n': bad callsign"
-	[[ $3 =~ ^[0-9]{4}$ && $4 =~ ^[0-9]{6}$ && $6 =~ ^[0-9]+$ ]] || die "neighbour '$n': bad DNIC, address or port"
+	[ $# -eq 7 ] || die "voisin « $n » : 7 champs attendus (L2 L3 DNIC adresse IP port yes/no)" "neighbour '$n': 7 fields expected (L2 L3 DNIC address IP port yes/no)"
+	call_ok "$1" && call_ok "$2" || die "voisin « $n » : indicatif incorrect" "neighbour '$n': bad callsign"
+	dnic_ok "$3" && address_ok "$4" && port_ok "$6" || die "voisin « $n » : DNIC, adresse ou port incorrect" "neighbour '$n': bad DNIC, address or port"
 done
 for f in fpac.conf ax25ipd.conf; do
-	[ -e "$ETC/$f" ] || [ -e "$ETC/$f.dist" ] || [ -n "$DEST" ] || die "$ETC/$f missing: install linuxax25 and FPAC first"
+	[ -e "$ETC/$f" ] || [ -e "$ETC/$f.dist" ] || [ -n "$DEST" ] || die "$ETC/$f absent : installez d'abord linuxax25 et FPAC" "$ETC/$f missing: install linuxax25 and FPAC first"
 done
 
 FULL=${A[DNIC]}${A[ADDRESS]}
 echo
-echo "Node ${A[L3CALL]} $FULL (port ${A[L2CALL]}), $(echo ${A[INETADDR]}) udp ${A[UDPPORT]}, ${#NEIGH[@]} neighbour(s)"
+m "Nœud ${A[L3CALL]} $FULL (port ${A[L2CALL]}), ${A[INETADDR]} udp ${A[UDPPORT]}, ${#NEIGH[@]} voisin(s)" \
+  "Node ${A[L3CALL]} $FULL (port ${A[L2CALL]}), ${A[INETADDR]} udp ${A[UDPPORT]}, ${#NEIGH[@]} neighbour(s)"
 if [ $YES = 0 ] && [ -z "$ANSWERS" ]; then
-	read -r -p "Write the configuration (files already there are saved first)? [y/N] " r < /dev/tty
-	[[ $r =~ ^[yYoO] ]] || die "nothing written"
+	read -r -p "$(m "Écrire la configuration (les fichiers déjà présents sont d'abord sauvegardés) ? [o/N]" "Write the configuration (files already there are saved first)? [y/N]") " r < /dev/tty
+	[[ $r =~ ^[yYoO] ]] || die "rien n'est écrit" "nothing written"
 fi
 
 # ---------------------------------------------------------------- save
@@ -217,7 +267,7 @@ if [ -e "$TPL" ]; then
 	mv -f "$ETC/fpac.conf.new" "$ETC/fpac.conf"
 	grep -q '^RouteAnnounce' "$ETC/fpac.conf" || printf '\nRouteAnnounce = yes\nRouteLearn    = all\n' >> "$ETC/fpac.conf"
 else
-	echo "fpac-node-setup: no fpac.conf to start from (install FPAC first); fpac.conf not written" >&2
+	m "fpac-node-setup : pas de fpac.conf de départ (installez d'abord FPAC) ; fpac.conf non écrit" "fpac-node-setup: no fpac.conf to start from (install FPAC first); fpac.conf not written" >&2
 fi
 
 {
@@ -337,20 +387,21 @@ MSG=$ETC/to-send-to-neighbours.txt
 
 # ---------------------------------------------------------------- report
 echo
-echo "Written under ${ROOT:-/}:"
+m "Écrit sous ${ROOT:-/} :" "Written under ${ROOT:-/}:"
 echo "  $ETC: $FILES"
 echo "  $SBIN: fpac-node-start fpac-node-stop"
 [ "${A[SERVICE]}" = yes ] && echo "  $UNIT"
-[ -n "$SAVE" ] && echo "Files already there saved in $SAVE"
-[ -n "$NOROUTE" ] && echo "Fixed route written in fpac.routes for: $NOROUTE(they do not run fpacrtd)"
-echo "To send to the neighbours: $MSG"
+[ -n "$SAVE" ] && m "Fichiers déjà présents sauvegardés dans $SAVE" "Files already there saved in $SAVE"
+[ -n "$NOROUTE" ] && m "Route fixe écrite dans fpac.routes pour : $NOROUTE(sans fpacrtd)" "Fixed route written in fpac.routes for: $NOROUTE(they do not run fpacrtd)"
+m "À envoyer aux voisins : $MSG" "To send to the neighbours: $MSG"
 if [ -z "$DEST" ]; then
 	echo
-	echo "Next: send that file to the neighbours; when they have added the lines and"
-	echo "restarted, start the node:"
+	m "Ensuite : envoyez ce fichier aux voisins ; quand ils ont ajouté les lignes et" "Next: send that file to the neighbours; when they have added the lines and"
+	m "redémarré, démarrez le nœud :" "restarted, start the node:"
 	if [ "${A[SERVICE]}" = yes ]; then
 		echo "  systemctl daemon-reload; systemctl enable --now fpac-node"
 	else
 		echo "  /usr/local/sbin/fpac-node-start"
 	fi
 fi
+exit 0

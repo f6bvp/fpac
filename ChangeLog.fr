@@ -1,6 +1,22 @@
 Traduction française du ChangeLog de FPAC. Original en anglais dans le fichier ChangeLog.
 Les noms de fichiers, de fonctions et de variables sont conservés tels quels.
 
+fpac (4.2.2)
+
+	* fpac-node-setup : le dialogue existe en français et en anglais.
+	  Option -l fr|en, ou FPAC_LANG dans l'environnement ; par
+	  défaut, français si la langue du système, le clavier ou le
+	  fuseau horaire est français (Raspberry Pi OS garde souvent sa
+	  langue anglaise). Le texte pour les voisins reste en anglais.
+
+	* fpac-node-setup : chaque réponse tapée est vérifiée aussitôt, et
+	  seule la question en erreur est reposée. Avant, une erreur
+	  n'était signalée qu'après la dernière question et il fallait
+	  tout retaper. Les ports UDP au-dessus de 65535 sont refusés.
+	  Les fichiers écrits à partir des mêmes réponses sont inchangés.
+
+	* configure.ac : version 4.2.2.
+
 fpac (4.2.1)
 
 	* fpacrtd : un voisin joint par la route du noyau que fpacrtd a
