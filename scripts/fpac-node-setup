@@ -227,6 +227,9 @@ if [ "${A[NETROM]}" = yes ]; then
 NOCALL   * * * * * *  L
 default  * * * * * *  -	root  /usr/local/sbin/fpacnode %S
 EOF
+elif grep -qs 'N0ONE' "$ETC/ax25d.conf"; then
+	# the sample of ax25-tools: ax25d would only complain about its ports
+	printf '# %s\n# No service here: fpad answers the ROSE and AX.25 calls of the node\n' "$STAMP" > "$ETC/ax25d.conf"
 fi
 
 # ax25ipd: one route per callsign of each neighbour. A route whose SSID is 0
@@ -324,7 +327,8 @@ for m in ax25 rose mkiss netrom; do /sbin/modprobe $m 2>/dev/null; done
 PTY=$(tail -1 /tmp/unix98)
 sleep 2
 /usr/local/sbin/kissattach "$PTY" axudp > /tmp/kiss-axudp.txt
-DEV=$(awk '/device/ {print $7}' /tmp/kiss-axudp.txt)
+# kissattach may write its line twice (its buffer is copied when it forks)
+DEV=$(awk '/device/ {print $7; exit}' /tmp/kiss-axudp.txt)
 if [ -n "$DEV" ] && [ -d /proc/sys/net/ax25/$DEV ]; then
 	echo "axudp on $DEV"
 	echo 0 > /proc/sys/net/ax25/$DEV/backoff_type	# fixed T1 on AX.25 over UDP
